@@ -273,6 +273,11 @@ namespace LightView
         private bool _mousePosInitialized = false;
 
         public SlideshowPlayerForm(List<string> photoPaths, SlideshowConfig config, bool isScreensaverMode)
+            : this(photoPaths, config, isScreensaverMode, null)
+        {
+        }
+
+        public SlideshowPlayerForm(List<string> photoPaths, SlideshowConfig config, bool isScreensaverMode, string startPhotoPath)
         {
             _config = config ?? SlideshowConfig.Load();
             _isScreensaverMode = isScreensaverMode;
@@ -286,7 +291,46 @@ namespace LightView
                 LoadPhotosFromFolder(_config.FolderPath);
             }
 
-            if (_config.Shuffle && _photoPaths.Count > 1)
+            // If user chose "Start From Current Photo":
+            // - In sequential mode: rotate the list so startPhotoPath is index 0 and subsequent photos follow in exact album order!
+            // - In shuffle mode: pin startPhotoPath as index 0 and shuffle all remaining photos from index 1..N-1!
+            int startIdx = -1;
+            if (!string.IsNullOrEmpty(startPhotoPath) && _photoPaths.Count > 0)
+            {
+                for (int i = 0; i < _photoPaths.Count; i++)
+                {
+                    if (string.Equals(_photoPaths[i], startPhotoPath, StringComparison.OrdinalIgnoreCase))
+                    {
+                        startIdx = i;
+                        break;
+                    }
+                }
+            }
+
+            if (startIdx >= 0)
+            {
+                if (_config.Shuffle)
+                {
+                    string firstPhoto = _photoPaths[startIdx];
+                    _photoPaths.RemoveAt(startIdx);
+                    for (int i = _photoPaths.Count - 1; i > 0; i--)
+                    {
+                        int j = _rng.Next(i + 1);
+                        string tmp = _photoPaths[i];
+                        _photoPaths[i] = _photoPaths[j];
+                        _photoPaths[j] = tmp;
+                    }
+                    _photoPaths.Insert(0, firstPhoto);
+                }
+                else if (startIdx > 0)
+                {
+                    List<string> rotated = new List<string>(_photoPaths.Count);
+                    for (int i = startIdx; i < _photoPaths.Count; i++) rotated.Add(_photoPaths[i]);
+                    for (int i = 0; i < startIdx; i++) rotated.Add(_photoPaths[i]);
+                    _photoPaths = rotated;
+                }
+            }
+            else if (_config.Shuffle && _photoPaths.Count > 1)
             {
                 for (int i = _photoPaths.Count - 1; i > 0; i--)
                 {
@@ -881,6 +925,7 @@ namespace LightView
     {
         private SlideshowConfig _config;
         private List<string> _currentAlbumPhotos;
+        private string _currentSelectedPhotoPath;
 
         private TextBox _txtFolder;
         private ComboBox _cbEffect;
@@ -893,11 +938,17 @@ namespace LightView
         private TextBox _txtCity;
 
         public SlideshowAndScreensaverDialog(string currentFolderPath, List<string> currentAlbumPhotos)
+            : this(currentFolderPath, currentAlbumPhotos, null)
+        {
+        }
+
+        public SlideshowAndScreensaverDialog(string currentFolderPath, List<string> currentAlbumPhotos, string currentSelectedPhotoPath)
         {
             _config = SlideshowConfig.Load();
             if (!string.IsNullOrEmpty(currentFolderPath) && Directory.Exists(currentFolderPath))
                 _config.FolderPath = currentFolderPath;
             _currentAlbumPhotos = currentAlbumPhotos ?? new List<string>();
+            _currentSelectedPhotoPath = currentSelectedPhotoPath;
 
             InitializeComponent();
             try { this.Icon = AppleTheme.CreateRuntimeAppIcon(); } catch { }
@@ -996,21 +1047,54 @@ namespace LightView
             this.Controls.Add(card);
             y += 182;
 
-            // Play Slideshow Now Button
-            AppleButton btnPlayNow = new AppleButton
+            // Play Slideshow Now Buttons (Dual: From Current Photo + Full Album)
+            bool hasCurrentPhoto = !string.IsNullOrEmpty(_currentSelectedPhotoPath) && File.Exists(_currentSelectedPhotoPath);
+            if (hasCurrentPhoto)
             {
-                Text = "▶  立即全螢幕播放蘋果動態投影片（帶 iOS 時間天氣）",
-                IconType = AppleIconType.Play,
-                Location = new Point(22, y),
-                Size = new Size(582, 46),
-                IsPrimary = true,
-                BaseColor = AppleTheme.AccentBlue,
-                HoverColor = AppleTheme.AccentBlueHover,
-                CornerRadius = 11f,
-                Font = new Font("Microsoft JhengHei UI", 10.25f, FontStyle.Bold)
-            };
-            btnPlayNow.Click += (s, e) => LaunchSlideshow(false);
-            this.Controls.Add(btnPlayNow);
+                AppleButton btnPlayFromCurrent = new AppleButton
+                {
+                    Text = "▶ 從目前照片開始播放 (Shift+F5)",
+                    IconType = AppleIconType.Play,
+                    Location = new Point(22, y),
+                    Size = new Size(302, 46),
+                    IsPrimary = true,
+                    BaseColor = AppleTheme.AccentBlue,
+                    HoverColor = AppleTheme.AccentBlueHover,
+                    CornerRadius = 11f,
+                    Font = new Font("Microsoft JhengHei UI", 9.75f, FontStyle.Bold)
+                };
+                btnPlayFromCurrent.Click += (s, e) => LaunchSlideshow(false, true);
+
+                AppleButton btnPlayAll = new AppleButton
+                {
+                    Text = "🎞️ 從頭 / 隨機播整本相簿",
+                    Location = new Point(332, y),
+                    Size = new Size(272, 46),
+                    CornerRadius = 11f,
+                    Font = new Font("Microsoft JhengHei UI", 9.5f, FontStyle.Bold)
+                };
+                btnPlayAll.Click += (s, e) => LaunchSlideshow(false, false);
+
+                this.Controls.Add(btnPlayFromCurrent);
+                this.Controls.Add(btnPlayAll);
+            }
+            else
+            {
+                AppleButton btnPlayNow = new AppleButton
+                {
+                    Text = "▶  立即全螢幕播放蘋果動態投影片（帶 iOS 時間天氣）",
+                    IconType = AppleIconType.Play,
+                    Location = new Point(22, y),
+                    Size = new Size(582, 46),
+                    IsPrimary = true,
+                    BaseColor = AppleTheme.AccentBlue,
+                    HoverColor = AppleTheme.AccentBlueHover,
+                    CornerRadius = 11f,
+                    Font = new Font("Microsoft JhengHei UI", 10.25f, FontStyle.Bold)
+                };
+                btnPlayNow.Click += (s, e) => LaunchSlideshow(false, false);
+                this.Controls.Add(btnPlayNow);
+            }
             y += 58;
 
             // Windows Screensaver Install Section
@@ -1047,7 +1131,7 @@ namespace LightView
                 Size = new Size(116, 36),
                 CornerRadius = 9f
             };
-            btnPreviewScr.Click += (s, e) => LaunchSlideshow(true);
+            btnPreviewScr.Click += (s, e) => LaunchSlideshow(true, false);
 
             AppleButton btnWinScrSettings = new AppleButton
             {
@@ -1080,19 +1164,22 @@ namespace LightView
             return _config;
         }
 
-        private void LaunchSlideshow(bool asScreensaverPreview)
+        private void LaunchSlideshow(bool asScreensaverPreview, bool startFromCurrent)
         {
             SlideshowConfig cfg = CollectConfigFromUI();
             List<string> paths = new List<string>();
             if (!string.IsNullOrEmpty(cfg.FolderPath) && Directory.Exists(cfg.FolderPath))
             {
-                foreach (string f in Directory.GetFiles(cfg.FolderPath))
+                string[] files = Directory.GetFiles(cfg.FolderPath);
+                Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+                foreach (string f in files)
                     if (ImageProcessor.IsSupportedImageFile(f)) paths.Add(f);
             }
             if (paths.Count == 0 && _currentAlbumPhotos.Count > 0)
                 paths.AddRange(_currentAlbumPhotos);
 
-            using (SlideshowPlayerForm player = new SlideshowPlayerForm(paths, cfg, asScreensaverPreview))
+            string startPath = startFromCurrent ? _currentSelectedPhotoPath : null;
+            using (SlideshowPlayerForm player = new SlideshowPlayerForm(paths, cfg, asScreensaverPreview, startPath))
             {
                 player.ShowDialog(this);
             }

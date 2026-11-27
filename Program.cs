@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("開發及設計者：Matt")]
 [assembly: AssemblyProduct("LightView")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Matt. All rights reserved.")]
-[assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyFileVersion("3.0.0.0")]
+[assembly: AssemblyVersion("3.0.1.0")]
+[assembly: AssemblyFileVersion("3.0.1.0")]
 
 namespace LightView
 {

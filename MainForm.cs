@@ -105,7 +105,7 @@ namespace LightView
             }
         }
 
-        public const string AppVersion = "v3.0.0";
+        public const string AppVersion = "v3.0.1";
         public const string AppAuthor = "Matt";
 
         private void InitializeComponent()
@@ -161,7 +161,8 @@ namespace LightView
             reg(new ToolbarToolDef { Id = "tone", ShortLabel = "調光", MenuLabel = "✨  光影與色調調整面板   (I)", Tooltip = "展開或收合右側「光影與色調調整」面板 (快速鍵 I)", IconType = AppleIconType.MagicWand, IconColor = AppleTheme.AccentOrange, ButtonWidth = 74, ExecuteAction = () => ToggleRightPanel() });
             reg(new ToolbarToolDef { Id = "annotate", ShortLabel = "標註/裁切", MenuLabel = "✏️  截圖標註 · 個資馬賽克 · 自由裁切   (B)", Tooltip = "紅框、箭頭、文字、個資打碼馬賽克與比例裁切工作室 (快速鍵 B)", IconType = AppleIconType.Sparkles, IconColor = Color.FromArgb(239, 68, 68), ButtonWidth = 100, ExecuteAction = () => OpenAnnotateAndCropDialog() });
             reg(new ToolbarToolDef { Id = "wallpaper", ShortLabel = "設為桌布", MenuLabel = "🖼️  智慧桌布排版 (不擋主體)   (W)", Tooltip = "智慧桌布排版（蘋果主畫面/鎖屏/電腦置中不擋主體，快速鍵 W）", IconType = AppleIconType.Wallpaper, IconColor = AppleTheme.AccentGreen, ButtonWidth = 96, ExecuteAction = () => OpenWallpaperStudio() });
-            reg(new ToolbarToolDef { Id = "slideshow", ShortLabel = "投影片/保護", MenuLabel = "🎞️  蘋果動態投影片 & iOS 時間天氣螢幕保護程式   (F5)", Tooltip = "macOS 炫酷轉場投影片輪播 & 將此資料夾設為 iOS 時間天氣螢幕保護程式 (F5)", IconType = AppleIconType.Play, IconColor = Color.FromArgb(168, 85, 247), ButtonWidth = 108, ExecuteAction = () => OpenSlideshowAndScreensaverDialog() });
+            reg(new ToolbarToolDef { Id = "slideshow_now", ShortLabel = "從此張輪播", MenuLabel = "▶  從目前照片立即開始播放投影片   (Shift+F5)", Tooltip = "直接從眼前這張照片開始全螢幕 60fps 蘋果動態投影片輪播 (Shift+F5)", IconType = AppleIconType.Play, IconColor = AppleTheme.AccentBlue, ButtonWidth = 104, ExecuteAction = () => StartSlideshowFromCurrentPhoto() });
+            reg(new ToolbarToolDef { Id = "slideshow", ShortLabel = "投影片/保護", MenuLabel = "🎞️  蘋果動態投影片 & iOS 時間天氣螢幕保護設定   (F5)", Tooltip = "設定轉場特效、iOS 時間天氣並將此資料夾設為 Windows 螢幕保護程式 (F5)", IconType = AppleIconType.Play, IconColor = Color.FromArgb(168, 85, 247), ButtonWidth = 108, ExecuteAction = () => OpenSlideshowAndScreensaverDialog() });
             reg(new ToolbarToolDef { Id = "screenshot", ShortLabel = "長截圖", MenuLabel = "✂️  螢幕截圖 & 網頁捲動長截圖   (Ctrl+Shift+S)", Tooltip = "螢幕截圖 & 網頁捲動長截圖中心 (Ctrl+Shift+S)", IconType = AppleIconType.Fullscreen, IconColor = Color.FromArgb(14, 165, 233), ButtonWidth = 82, ExecuteAction = () => OpenScreenshotCenterDialog() });
             reg(new ToolbarToolDef { Id = "record", ShortLabel = "錄影後製", MenuLabel = "🎬  螢幕錄影 & MP4/GIF 字幕開場後製   (Ctrl+R)", Tooltip = "螢幕錄影錄音 & MP4 / 動態 GIF 字幕開場後製工作室 (Ctrl+R)", IconType = AppleIconType.Video, IconColor = Color.FromArgb(225, 29, 72), ButtonWidth = 96, ExecuteAction = () => OpenScreenStudioDialog() });
             reg(new ToolbarToolDef { Id = "gifmaker", ShortLabel = "製作GIF", MenuLabel = "🎞️  多張照片合成動態 GIF 動圖", Tooltip = "將多張照片一鍵合成循環播放的動態 GIF 圖片（LINE / 簡報免按播放）", IconType = AppleIconType.Video, IconColor = Color.FromArgb(236, 72, 153), ButtonWidth = 88, ExecuteAction = () => OpenGifMakerDialog() });
@@ -2618,6 +2619,40 @@ namespace LightView
             }
         }
 
+        private void StartSlideshowFromCurrentPhoto()
+        {
+            if (_mediaPlayer != null && _mediaPlayer.IsPlaying)
+            {
+                _mediaPlayer.TogglePlayPause();
+                UpdateMediaControlBarState();
+            }
+
+            List<string> imgPaths = new List<string>();
+            foreach (PhotoItem p in _photos)
+            {
+                if (!p.IsMedia && File.Exists(p.FilePath))
+                    imgPaths.Add(p.FilePath);
+            }
+
+            if (imgPaths.Count == 0)
+            {
+                OpenFolderDialog();
+                foreach (PhotoItem p in _photos)
+                    if (!p.IsMedia && File.Exists(p.FilePath)) imgPaths.Add(p.FilePath);
+                if (imgPaths.Count == 0) return;
+            }
+
+            string currentPhotoPath = (_currentIndex >= 0 && _currentIndex < _photos.Count && !_photos[_currentIndex].IsMedia)
+                ? _photos[_currentIndex].FilePath
+                : imgPaths[0];
+
+            SlideshowConfig cfg = SlideshowConfig.Load();
+            using (SlideshowPlayerForm player = new SlideshowPlayerForm(imgPaths, cfg, false, currentPhotoPath))
+            {
+                player.ShowDialog(this);
+            }
+        }
+
         private void OpenSlideshowAndScreensaverDialog()
         {
             if (_mediaPlayer != null && _mediaPlayer.IsPlaying)
@@ -2638,7 +2673,11 @@ namespace LightView
                 }
             }
 
-            using (SlideshowAndScreensaverDialog dlg = new SlideshowAndScreensaverDialog(curDir, imgPaths))
+            string currentPhotoPath = (_currentIndex >= 0 && _currentIndex < _photos.Count && !_photos[_currentIndex].IsMedia)
+                ? _photos[_currentIndex].FilePath
+                : null;
+
+            using (SlideshowAndScreensaverDialog dlg = new SlideshowAndScreensaverDialog(curDir, imgPaths, currentPhotoPath))
             {
                 dlg.ShowDialog(this);
             }
@@ -3067,6 +3106,11 @@ namespace LightView
             {
                 _panReset();
                 _viewerCanvas.Invalidate();
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.F5 && e.Shift)
+            {
+                StartSlideshowFromCurrentPhoto();
                 e.Handled = true;
             }
             else if (e.KeyCode == Keys.F5)
