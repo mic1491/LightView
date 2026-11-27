@@ -104,15 +104,22 @@ namespace LightView
                     miToggleRight.Invoke(form, null);
                     bool closedRightAgain = !rightPanel.Visible;
 
-                    if (!cleanDefaultPanels || !openedRight || !closedRightAgain)
+                    // Also test dynamic customizable toolbar pinning (pin "heic" and "disc" onto top bar, verify button count increases by 2, then restore)
+                    int origBtnCount = btnCount;
+                    form.ApplyPinnedTools(new List<string> { "tone", "wallpaper", "screenshot", "record", "heic", "disc" }, false);
+                    Application.DoEvents();
+                    int afterPinBtnCount = 0;
+                    foreach (Control c in topBar.Controls) if (c is AppleButton && c.Visible) afterPinBtnCount++;
+
+                    if (!cleanDefaultPanels || !openedRight || !closedRightAgain || afterPinBtnCount != origBtnCount + 2)
                     {
-                        logs.Add(string.Format("[FAIL] Test 1 Clean Single-Row UI check failed: TopH={0}, LeftVis={1}, RightVis={2}", topBar.Height, leftSidebar.Visible, rightPanel.Visible));
+                        logs.Add(string.Format("[FAIL] Test 1 Clean Single-Row & Customizable Toolbar check failed: TopH={0}, OrigBtns={1}, AfterPinBtns={2}", topBar.Height, origBtnCount, afterPinBtnCount));
                         failed++;
                     }
                     else
                     {
-                        logs.Add(string.Format("[PASS] Test 1 (v2.0 Single-Row macOS Toolbar & On-Demand Drawers Audit): Height={0}px, Buttons={1}, MaxRight={2}px/{3}px, Overlaps=0, CleanWelcomePanels=True",
-                            topBar.Height, btnCount, maxRight, topBar.ClientSize.Width));
+                        logs.Add(string.Format("[PASS] Test 1 (v2.1 Customizable Single-Row macOS Toolbar & Drawers Audit): Height={0}px, DefaultBtns={1}, CustomPinnedBtns={2}, Overlaps=0, CleanWelcomePanels=True",
+                            topBar.Height, origBtnCount, afterPinBtnCount));
                     }
                     form.Close();
                 }

@@ -46,8 +46,18 @@ namespace LightView
         private Panel _rightPanel;
         private AppleButton _btnToggleRightPanel;
         private AppleButton _btnToggleLeftSidebar;
+        private AppleButton _btnToolsMenu;
+        private AppleButton _btnExportMain;
+        private AppleButton _btnFullMain;
         private ContextMenuStrip _openMenu;
         private ContextMenuStrip _toolsMenu;
+        private Dictionary<string, ToolbarToolDef> _allToolDefs = new Dictionary<string, ToolbarToolDef>();
+        private List<string> _orderedAllToolIds = new List<string>();
+        private List<string> _pinnedToolIds = new List<string>();
+        private List<AppleButton> _dynamicPinnedButtons = new List<AppleButton>();
+        private AppleButton _draggingToolbarBtn;
+        private Point _toolbarDragStartPt;
+        private bool _isDraggingToolbarBtn = false;
         private bool _userOpenedRightPanel = false;
         private bool _prevLeftVisibleBeforeFs = false;
         private bool _prevRightVisibleBeforeFs = false;
@@ -133,9 +143,36 @@ namespace LightView
             _viewerCanvas.BringToFront();
         }
 
+        private void InitCustomizableToolRegistry()
+        {
+            _allToolDefs.Clear();
+            _orderedAllToolIds.Clear();
+
+            Action<ToolbarToolDef> reg = (d) =>
+            {
+                _allToolDefs[d.Id] = d;
+                _orderedAllToolIds.Add(d.Id);
+            };
+
+            reg(new ToolbarToolDef { Id = "tone", ShortLabel = "調光", MenuLabel = "✨  光影與色調調整面板   (I)", Tooltip = "展開或收合右側「光影與色調調整」面板 (快速鍵 I)", IconType = AppleIconType.MagicWand, IconColor = AppleTheme.AccentOrange, ButtonWidth = 74, ExecuteAction = () => ToggleRightPanel() });
+            reg(new ToolbarToolDef { Id = "wallpaper", ShortLabel = "設為桌布", MenuLabel = "🖼️  智慧桌布排版 (不擋主體)   (W)", Tooltip = "智慧桌布排版（蘋果主畫面/鎖屏/電腦置中不擋主體，快速鍵 W）", IconType = AppleIconType.Wallpaper, IconColor = AppleTheme.AccentGreen, ButtonWidth = 96, ExecuteAction = () => OpenWallpaperStudio() });
+            reg(new ToolbarToolDef { Id = "screenshot", ShortLabel = "長截圖", MenuLabel = "✂️  螢幕截圖 & 網頁捲動長截圖   (Ctrl+Shift+S)", Tooltip = "螢幕截圖 & 網頁捲動長截圖中心 (Ctrl+Shift+S)", IconType = AppleIconType.Fullscreen, IconColor = Color.FromArgb(14, 165, 233), ButtonWidth = 82, ExecuteAction = () => OpenScreenshotCenterDialog() });
+            reg(new ToolbarToolDef { Id = "record", ShortLabel = "錄影後製", MenuLabel = "🎬  螢幕錄影 & MP4 字幕開場後製   (Ctrl+R)", Tooltip = "螢幕錄影錄音 & MP4 字幕開場後製工作室 (Ctrl+R)", IconType = AppleIconType.Video, IconColor = Color.FromArgb(225, 29, 72), ButtonWidth = 96, ExecuteAction = () => OpenScreenStudioDialog() });
+            reg(new ToolbarToolDef { Id = "disc", ShortLabel = "DVD/藍光", MenuLabel = "💿  DVD / 藍光光碟播放中心   (Ctrl+D)", Tooltip = "開啟 DVD (VIDEO_TS)、藍光 (BDMV) 或 ISO 光碟 (Ctrl+D)", IconType = AppleIconType.Disc, IconColor = Color.FromArgb(79, 70, 229), ButtonWidth = 100, ExecuteAction = () => OpenDiscDialog() });
+            reg(new ToolbarToolDef { Id = "heic", ShortLabel = "HEIC轉JPG", MenuLabel = "📱  手機 iPhone HEIC 批次轉 JPG   (Ctrl+H)", Tooltip = "一鍵將手機 iPhone HEIC / HEIF 照片批次轉為 JPG (Ctrl+H)", IconType = AppleIconType.iPhone, IconColor = AppleTheme.AccentOrange, ButtonWidth = 106, ExecuteAction = () => ConvertHeicToJpgAction() });
+            reg(new ToolbarToolDef { Id = "pdf", ShortLabel = "轉PDF", MenuLabel = "📄  照片批次轉 PDF 檔案   (Ctrl+Shift+P)", Tooltip = "將照片批次轉成 PDF (Ctrl+Shift+P)", IconType = AppleIconType.PdfDoc, IconColor = AppleTheme.AccentPink, ButtonWidth = 82, ExecuteAction = () => OpenPdfDialog() });
+            reg(new ToolbarToolDef { Id = "autoexp", ShortLabel = "自動曝光", MenuLabel = "🪄  自動最佳化曝光   (A)", Tooltip = "一鍵自動最佳化曝光與陰影 (A)", IconType = AppleIconType.Sparkles, IconColor = AppleTheme.AccentOrange, ButtonWidth = 96, ExecuteAction = () => RunAutoExposure() });
+            reg(new ToolbarToolDef { Id = "print", ShortLabel = "列印", MenuLabel = "🖨️  列印目前照片   (Ctrl+P)", Tooltip = "列印目前照片 (Ctrl+P)", IconType = AppleIconType.Printer, IconColor = AppleTheme.TextPrimary, ButtonWidth = 72, ExecuteAction = () => PrintCurrentPhoto() });
+            reg(new ToolbarToolDef { Id = "assoc", ShortLabel = "檔案關聯", MenuLabel = "🔗  PotPlayer 風格一鍵檔案關聯設定…", Tooltip = "PotPlayer 風格一鍵設定圖片、影片、音樂、DVD/藍光檔案關聯", IconType = AppleIconType.LinkAssoc, IconColor = AppleTheme.AccentBlue, ButtonWidth = 96, ExecuteAction = () => RegisterAsDefaultViewer() });
+
+            _pinnedToolIds = ToolbarConfigManager.LoadPinnedToolIds(_allToolDefs);
+        }
+
         private void BuildTopToolbar()
         {
-            // v2.0 Ultra-Clean Single-Row macOS Preview Style Toolbar (54px height, airy breathing room, zero visual clutter!)
+            InitCustomizableToolRegistry();
+
+            // v2.1 Ultra-Clean Single-Row macOS Preview Style Customizable Toolbar (54px height, drag-to-reorder & pin!)
             _topBar = new Panel
             {
                 Dock = DockStyle.Top,
@@ -144,13 +181,23 @@ namespace LightView
                 Padding = new Padding(12, 8, 12, 8)
             };
 
-            BuildAppleDropdownMenus();
+            // Right-clicking anywhere on the toolbar opens the macOS-style "Customize Toolbar..." dialog
+            ContextMenuStrip barCtx = new ContextMenuStrip { Renderer = new AppleMenuRenderer(), ShowImageMargin = false, BackColor = Color.White };
+            AddAppleMenuItem(barCtx, "⚙️  自訂頂部工具列 (自由拖曳釘選與排序)…", (s, e) => OpenCustomizeToolbarDialog());
+            AddAppleMenuItem(barCtx, "↺  恢復預設精簡工具列", (s, e) =>
+            {
+                ApplyPinnedTools(new List<string>(ToolbarConfigManager.DefaultPinnedIds), true);
+                ShowToast("已恢復預設精簡單列工具列");
+            });
+            _topBar.ContextMenuStrip = barCtx;
 
-            // Left Group (File & Navigation)
+            BuildOpenDropdownMenu();
+
+            // Fixed Left Group (File & Navigation + Rotate)
             int xL = 56;
             int y = 10;
 
-            AppleButton btnOpen = AddCleanToolbarBtn("開啟 ▾", AppleIconType.Photo, "開啟照片/影片/音樂、資料夾或 DVD/藍光光碟 (Ctrl+O)", ref xL, y, 86, false, false, AppleTheme.AccentBlue, (s, e) =>
+            AddCleanToolbarBtn("開啟 ▾", AppleIconType.Photo, "開啟照片/影片/音樂、資料夾或 DVD/藍光光碟 (Ctrl+O)", ref xL, y, 86, false, false, AppleTheme.AccentBlue, (s, e) =>
             {
                 AppleButton b = (AppleButton)s;
                 _openMenu.Show(b, new Point(0, b.Height + 4));
@@ -160,24 +207,12 @@ namespace LightView
             xL += 6;
             AddCleanToolbarBtn("", AppleIconType.ChevronLeft, "上一張 / 上一部 (←)", ref xL, y, 34, false, true, AppleTheme.TextPrimary, (s, e) => NavigatePhoto(-1));
             AddCleanToolbarBtn("", AppleIconType.ChevronRight, "下一張 / 下一部 (→)", ref xL, y, 34, false, true, AppleTheme.TextPrimary, (s, e) => NavigatePhoto(1));
+            xL += 10;
+            AddCleanToolbarBtn("", AppleIconType.RotateLeft, "向左旋轉 90°", ref xL, y, 34, false, true, AppleTheme.TextPrimary, (s, e) => RotateCurrent(-90));
+            AddCleanToolbarBtn("", AppleIconType.RotateRight, "向右旋轉 90° (R)", ref xL, y, 34, false, true, AppleTheme.TextPrimary, (s, e) => RotateCurrent(90));
 
-            // Center Group (Core Everyday Actions — Borderless Minimalist)
-            int xC = 280;
-            AddCleanToolbarBtn("", AppleIconType.RotateLeft, "向左旋轉 90°", ref xC, y, 34, false, true, AppleTheme.TextPrimary, (s, e) => RotateCurrent(-90));
-            AddCleanToolbarBtn("", AppleIconType.RotateRight, "向右旋轉 90° (R)", ref xC, y, 34, false, true, AppleTheme.TextPrimary, (s, e) => RotateCurrent(90));
-            xC += 6;
-
-            _btnToggleRightPanel = AddCleanToolbarBtn("調光", AppleIconType.MagicWand, "展開或收合右側「光影與色調調整」面板 (快速鍵 I)", ref xC, y, 74, false, true, AppleTheme.AccentOrange, (s, e) => ToggleRightPanel());
-
-            AddCleanToolbarBtn("設為桌布", AppleIconType.Wallpaper, "智慧桌布排版（蘋果主畫面/鎖屏/電腦置中不擋主體，快速鍵 W）", ref xC, y, 96, false, true, AppleTheme.AccentGreen, (s, e) => OpenWallpaperStudio());
-
-            // Quick-Access Creation Buttons (Clean borderless pills so screenshot & record stay 1-click away without rainbow color fatigue)
-            xC += 8;
-            AddCleanToolbarBtn("長截圖", AppleIconType.Fullscreen, "螢幕截圖 & 網頁捲動長截圖中心 (Ctrl+Shift+S)", ref xC, y, 82, false, true, Color.FromArgb(14, 165, 233), (s, e) => OpenScreenshotCenterDialog());
-            AddCleanToolbarBtn("錄影後製", AppleIconType.Video, "螢幕錄影錄音 & MP4 字幕開場後製工作室 (Ctrl+R)", ref xC, y, 96, false, true, Color.FromArgb(225, 29, 72), (s, e) => OpenScreenStudioDialog());
-
-            // Right-Aligned Group (Toolbox Popover + Single Accent Blue Export Button + Fullscreen)
-            AppleButton btnTools = new AppleButton
+            // Right-Aligned Fixed Group (Toolbox Popover + Single Accent Blue Export Button + Fullscreen)
+            _btnToolsMenu = new AppleButton
             {
                 Text = "更多工具 ▾",
                 IconType = AppleIconType.Sparkles,
@@ -190,10 +225,14 @@ namespace LightView
                 CornerRadius = 9f,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
-            btnTools.Click += (s, e) => _toolsMenu.Show(btnTools, new Point(btnTools.Width - _toolsMenu.Width, btnTools.Height + 4));
-            new ToolTip().SetToolTip(btnTools, "DVD/藍光播放、手機 HEIC 轉 JPG、照片轉 PDF、列印與一鍵檔案關聯");
+            _btnToolsMenu.Click += (s, e) =>
+            {
+                RebuildToolsDropdownMenu();
+                _toolsMenu.Show(_btnToolsMenu, new Point(_btnToolsMenu.Width - _toolsMenu.Width, _btnToolsMenu.Height + 4));
+            };
+            new ToolTip().SetToolTip(_btnToolsMenu, "檢視未釘選工具、釘選/拖移工具到頂部選單列");
 
-            AppleButton btnExport = new AppleButton
+            _btnExportMain = new AppleButton
             {
                 Text = "匯出",
                 IconType = AppleIconType.ExportShare,
@@ -206,10 +245,10 @@ namespace LightView
                 Font = new Font("Microsoft JhengHei UI", 9.0f, FontStyle.Bold),
                 Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
-            btnExport.Click += (s, e) => OpenExportDialog(false);
-            new ToolTip().SetToolTip(btnExport, "批次匯出或壓縮轉小檔 (Ctrl+E)");
+            _btnExportMain.Click += (s, e) => OpenExportDialog(false);
+            new ToolTip().SetToolTip(_btnExportMain, "批次匯出或壓縮轉小檔 (Ctrl+E)");
 
-            AppleButton btnFull = new AppleButton
+            _btnFullMain = new AppleButton
             {
                 Text = "",
                 IconType = AppleIconType.Fullscreen,
@@ -222,48 +261,37 @@ namespace LightView
                 CornerRadius = 9f,
                 Anchor = AnchorStyles.Top | AnchorStyles.Right
             };
-            btnFull.Click += (s, e) => ToggleFullScreen();
-            new ToolTip().SetToolTip(btnFull, "切換全螢幕檢視 (F11)");
+            _btnFullMain.Click += (s, e) => ToggleFullScreen();
+            new ToolTip().SetToolTip(_btnFullMain, "切換全螢幕檢視 (F11)");
 
-            // Position right-aligned buttons relative to initial _topBar width
-            Action layoutRightButtons = () =>
-            {
-                int rightEdge = _topBar.ClientSize.Width - 14;
-                btnFull.Location = new Point(rightEdge - btnFull.Width, y);
-                btnExport.Location = new Point(btnFull.Left - 8 - btnExport.Width, y);
-                btnTools.Location = new Point(btnExport.Left - 8 - btnTools.Width, y);
-            };
-            _topBar.Controls.Add(btnTools);
-            _topBar.Controls.Add(btnExport);
-            _topBar.Controls.Add(btnFull);
-            _topBar.Resize += (s, e) => layoutRightButtons();
+            _topBar.Controls.Add(_btnToolsMenu);
+            _topBar.Controls.Add(_btnExportMain);
+            _topBar.Controls.Add(_btnFullMain);
+            _topBar.Resize += (s, e) => LayoutRightAndDynamicToolbarButtons();
 
             _topBar.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                // Crisp Apple Squircle App Icon on far left
                 if (_heroAppIconBmp != null)
                 {
                     e.Graphics.DrawImage(_heroAppIconBmp, new Rectangle(14, 10, 34, 34));
                 }
-                // Hairline subtle separators between logical groups + bottom border
                 using (Pen vDiv = new Pen(Color.FromArgb(228, 234, 242), 1f))
                 using (Pen bottomDiv = new Pen(AppleTheme.BorderSubtle, 1f))
                 {
-                    e.Graphics.DrawLine(vDiv, 266, 15, 266, _topBar.Height - 15);
+                    e.Graphics.DrawLine(vDiv, 345, 15, 345, _topBar.Height - 15);
                     e.Graphics.DrawLine(bottomDiv, 0, _topBar.Height - 1, _topBar.Width, _topBar.Height - 1);
                 }
             };
 
             this.Controls.Add(_topBar);
-            layoutRightButtons();
+            RebuildDynamicPinnedToolbarButtons();
+            RebuildToolsDropdownMenu();
         }
 
-        private void BuildAppleDropdownMenus()
+        private void BuildOpenDropdownMenu()
         {
             Font menuFont = new Font("Microsoft JhengHei UI", 9.5f);
-
-            // 1. Open Popover Menu
             _openMenu = new ContextMenuStrip
             {
                 Renderer = new AppleMenuRenderer(),
@@ -276,8 +304,14 @@ namespace LightView
             AddAppleMenuItem(_openMenu, "📂  開啟整個相簿 / 媒體資料夾…   (Ctrl+Shift+O)", (s, e) => OpenFolderDialog());
             _openMenu.Items.Add(new ToolStripSeparator());
             AddAppleMenuItem(_openMenu, "💿  開啟 DVD / 藍光光碟 / ISO…   (Ctrl+D)", (s, e) => OpenDiscDialog());
+        }
 
-            // 2. Creative & Utility Toolbox Popover Menu
+        // Rebuilds the "更多工具 ▾" Popover dynamically: shows unpinned tools first, plus a one-click "⚙️ 自訂工具列 (拖曳釘選與排序)…" entry!
+        private void RebuildToolsDropdownMenu()
+        {
+            if (_toolsMenu != null) _toolsMenu.Dispose();
+
+            Font menuFont = new Font("Microsoft JhengHei UI", 9.5f);
             _toolsMenu = new ContextMenuStrip
             {
                 Renderer = new AppleMenuRenderer(),
@@ -286,16 +320,295 @@ namespace LightView
                 Padding = new Padding(4, 6, 4, 6),
                 BackColor = Color.White
             };
-            AddAppleMenuItem(_toolsMenu, "✂️  螢幕截圖 & 網頁捲動長截圖   (Ctrl+Shift+S)", (s, e) => OpenScreenshotCenterDialog());
-            AddAppleMenuItem(_toolsMenu, "🎬  螢幕錄影 & MP4 字幕開場後製   (Ctrl+R)", (s, e) => OpenScreenStudioDialog());
-            AddAppleMenuItem(_toolsMenu, "💿  DVD / 藍光光碟播放中心   (Ctrl+D)", (s, e) => OpenDiscDialog());
+
+            // 1. Unpinned tools (not currently on top bar)
+            int unpinnedCount = 0;
+            foreach (string id in _orderedAllToolIds)
+            {
+                if (!_pinnedToolIds.Contains(id) && _allToolDefs.ContainsKey(id))
+                {
+                    ToolbarToolDef def = _allToolDefs[id];
+                    ToolStripMenuItem mi = new ToolStripMenuItem(def.MenuLabel)
+                    {
+                        Padding = new Padding(10, 6, 14, 6),
+                        ForeColor = AppleTheme.TextPrimary
+                    };
+                    mi.Click += (s, e) => def.ExecuteAction();
+                    _toolsMenu.Items.Add(mi);
+                    unpinnedCount++;
+                }
+            }
+
+            if (unpinnedCount == 0)
+            {
+                ToolStripMenuItem emptyTip = new ToolStripMenuItem("（所有工具皆已釘選在頂部工具列）")
+                {
+                    Enabled = false,
+                    Padding = new Padding(10, 5, 14, 5)
+                };
+                _toolsMenu.Items.Add(emptyTip);
+            }
+
+            // 2. Quick Submenu: "📌 快速釘選 / 移出工具列"
             _toolsMenu.Items.Add(new ToolStripSeparator());
-            AddAppleMenuItem(_toolsMenu, "📱  手機 iPhone HEIC 批次轉 JPG   (Ctrl+H)", (s, e) => ConvertHeicToJpgAction());
-            AddAppleMenuItem(_toolsMenu, "📄  照片批次轉 PDF 檔案   (Ctrl+Shift+P)", (s, e) => OpenPdfDialog());
-            AddAppleMenuItem(_toolsMenu, "✨  自動最佳化曝光   (A)", (s, e) => RunAutoExposure());
-            AddAppleMenuItem(_toolsMenu, "🖨️  列印目前照片   (Ctrl+P)", (s, e) => PrintCurrentPhoto());
-            _toolsMenu.Items.Add(new ToolStripSeparator());
-            AddAppleMenuItem(_toolsMenu, "🔗  PotPlayer 風格一鍵檔案關聯設定…", (s, e) => RegisterAsDefaultViewer());
+            ToolStripMenuItem pinSub = new ToolStripMenuItem("📌  快速釘選 / 移出頂部工具列")
+            {
+                Padding = new Padding(10, 6, 14, 6),
+                ForeColor = AppleTheme.AccentBlue
+            };
+            foreach (string id in _orderedAllToolIds)
+            {
+                ToolbarToolDef def = _allToolDefs[id];
+                bool isPinned = _pinnedToolIds.Contains(id);
+                ToolStripMenuItem toggleItem = new ToolStripMenuItem((isPinned ? "✓  " : "     ") + def.ShortLabel + " — " + def.Tooltip.Split('（', '(')[0].Trim())
+                {
+                    Padding = new Padding(8, 5, 12, 5),
+                    ForeColor = isPinned ? AppleTheme.AccentBlue : AppleTheme.TextPrimary
+                };
+                string capturedId = id;
+                toggleItem.Click += (s, e) =>
+                {
+                    List<string> next = new List<string>(_pinnedToolIds);
+                    if (next.Contains(capturedId)) next.Remove(capturedId);
+                    else next.Add(capturedId);
+                    ApplyPinnedTools(next, true);
+                };
+                pinSub.DropDownItems.Add(toggleItem);
+            }
+            _toolsMenu.Items.Add(pinSub);
+
+            // 3. Full macOS Drag-and-Drop Customize Toolbar Dialog
+            AddAppleMenuItem(_toolsMenu, "⚙️  自訂工具列（拖曳釘選與排序）…", (s, e) => OpenCustomizeToolbarDialog());
+        }
+
+        // Rebuilds dynamic pinned buttons in the center zone of _topBar, supporting live left/right mouse drag reordering!
+        private void RebuildDynamicPinnedToolbarButtons()
+        {
+            foreach (AppleButton oldBtn in _dynamicPinnedButtons)
+            {
+                _topBar.Controls.Remove(oldBtn);
+                oldBtn.Dispose();
+            }
+            _dynamicPinnedButtons.Clear();
+            _btnToggleRightPanel = null;
+
+            foreach (string id in _pinnedToolIds)
+            {
+                if (!_allToolDefs.ContainsKey(id)) continue;
+                ToolbarToolDef def = _allToolDefs[id];
+
+                AppleButton btn = new AppleButton
+                {
+                    Text = def.ShortLabel,
+                    IconType = def.IconType,
+                    IconColor = def.IconColor,
+                    IsPrimary = false,
+                    IsBorderless = true,
+                    BaseColor = Color.Transparent,
+                    HoverColor = AppleTheme.BgPill,
+                    Size = new Size(def.ButtonWidth, 34),
+                    CornerRadius = 9f,
+                    Tag = def.Id
+                };
+
+                // Direct toolbar drag-to-reorder (hold left mouse and drag horizontally > 14px to swap order, or drag downward > 44px to unpin!)
+                // Right-click on any pinned button lets you unpin it in 1 click!
+                ContextMenuStrip btnMenu = new ContextMenuStrip { Renderer = new AppleMenuRenderer(), ShowImageMargin = false, BackColor = Color.White };
+                string capturedId = def.Id;
+                AddAppleMenuItem(btnMenu, "📤  從頂部工具列移出「" + def.ShortLabel + "」回更多工具", (s, e) =>
+                {
+                    List<string> next = new List<string>(_pinnedToolIds);
+                    next.Remove(capturedId);
+                    ApplyPinnedTools(next, true);
+                    ShowToast("已將「" + def.ShortLabel + "」移回「更多工具 ▾」");
+                });
+                btnMenu.Items.Add(new ToolStripSeparator());
+                AddAppleMenuItem(btnMenu, "⚙️  自訂頂部工具列 (拖曳排序)…", (s, e) => OpenCustomizeToolbarDialog());
+                btn.ContextMenuStrip = btnMenu;
+
+                btn.MouseDown += DynamicToolbarBtn_MouseDown;
+                btn.MouseMove += DynamicToolbarBtn_MouseMove;
+                btn.MouseUp += DynamicToolbarBtn_MouseUp;
+
+                ToolTip tt = new ToolTip();
+                tt.SetToolTip(btn, def.Tooltip + "\n（提示：左右拖曳可調整順序，右鍵可移回「更多工具」）");
+
+                if (def.Id == "tone")
+                {
+                    _btnToggleRightPanel = btn;
+                    if (_rightPanel != null && _rightPanel.Visible)
+                    {
+                        btn.IsPrimary = true;
+                        btn.IsBorderless = false;
+                        btn.BaseColor = AppleTheme.AccentBlue;
+                        btn.HoverColor = AppleTheme.AccentBlueHover;
+                        btn.IconColor = Color.White;
+                    }
+                }
+
+                _topBar.Controls.Add(btn);
+                _dynamicPinnedButtons.Add(btn);
+            }
+
+            LayoutRightAndDynamicToolbarButtons();
+        }
+
+        private void LayoutRightAndDynamicToolbarButtons()
+        {
+            if (_topBar == null || _btnFullMain == null) return;
+            int y = 10;
+            int rightEdge = _topBar.ClientSize.Width - 14;
+            _btnFullMain.Location = new Point(rightEdge - _btnFullMain.Width, y);
+            _btnExportMain.Location = new Point(_btnFullMain.Left - 8 - _btnExportMain.Width, y);
+            _btnToolsMenu.Location = new Point(_btnExportMain.Left - 8 - _btnToolsMenu.Width, y);
+
+            // Layout dynamic pinned buttons starting at x = 356 up to (_btnToolsMenu.Left - 10)
+            int x = 356;
+            int maxRight = _btnToolsMenu.Left - 10;
+            foreach (AppleButton btn in _dynamicPinnedButtons)
+            {
+                if (x + btn.Width <= maxRight)
+                {
+                    btn.Visible = true;
+                    btn.Location = new Point(x, y);
+                    x += btn.Width + 4;
+                }
+                else
+                {
+                    // Gracefully hide overflow buttons if user shrinks window very narrow (still reachable in 更多工具!)
+                    btn.Visible = false;
+                }
+            }
+        }
+
+        private void DynamicToolbarBtn_MouseDown(object sender, MouseEventArgs e)
+        {
+            if (e.Button == MouseButtons.Left)
+            {
+                _draggingToolbarBtn = (AppleButton)sender;
+                _toolbarDragStartPt = _topBar.PointToClient(Cursor.Position);
+                _isDraggingToolbarBtn = false;
+            }
+        }
+
+        private void DynamicToolbarBtn_MouseMove(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left || _draggingToolbarBtn == null) return;
+            Point curPt = _topBar.PointToClient(Cursor.Position);
+
+            if (!_isDraggingToolbarBtn && (Math.Abs(curPt.X - _toolbarDragStartPt.X) > 12 || Math.Abs(curPt.Y - _toolbarDragStartPt.Y) > 12))
+            {
+                _isDraggingToolbarBtn = true;
+                _draggingToolbarBtn.Cursor = Cursors.SizeAll;
+                _draggingToolbarBtn.BringToFront();
+            }
+
+            if (_isDraggingToolbarBtn)
+            {
+                // Visual drag preview along X axis
+                int newX = Math.Max(356, Math.Min(_btnToolsMenu.Left - _draggingToolbarBtn.Width - 6, curPt.X - _draggingToolbarBtn.Width / 2));
+                _draggingToolbarBtn.Location = new Point(newX, 10);
+
+                // Check if dragged past a neighbor's center -> swap in _pinnedToolIds live!
+                int myIdx = _dynamicPinnedButtons.IndexOf(_draggingToolbarBtn);
+                for (int i = 0; i < _dynamicPinnedButtons.Count; i++)
+                {
+                    if (i == myIdx) continue;
+                    AppleButton other = _dynamicPinnedButtons[i];
+                    if (!other.Visible) continue;
+                    int otherMid = other.Left + other.Width / 2;
+                    if ((myIdx < i && curPt.X > otherMid) || (myIdx > i && curPt.X < otherMid))
+                    {
+                        string myId = (string)_draggingToolbarBtn.Tag;
+                        _pinnedToolIds.Remove(myId);
+                        _pinnedToolIds.Insert(i, myId);
+
+                        _dynamicPinnedButtons.RemoveAt(myIdx);
+                        _dynamicPinnedButtons.Insert(i, _draggingToolbarBtn);
+
+                        // Reposition non-dragged siblings immediately for smooth macOS fluid shuffle!
+                        int rx = 356;
+                        for (int k = 0; k < _dynamicPinnedButtons.Count; k++)
+                        {
+                            AppleButton b = _dynamicPinnedButtons[k];
+                            if (b != _draggingToolbarBtn)
+                                b.Location = new Point(rx, 10);
+                            rx += b.Width + 4;
+                        }
+                        break;
+                    }
+                }
+            }
+        }
+
+        private void DynamicToolbarBtn_MouseUp(object sender, MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left || _draggingToolbarBtn == null) return;
+            AppleButton btn = _draggingToolbarBtn;
+            bool wasDragged = _isDraggingToolbarBtn;
+            _draggingToolbarBtn = null;
+            _isDraggingToolbarBtn = false;
+            btn.Cursor = Cursors.Hand;
+
+            Point curPt = _topBar.PointToClient(Cursor.Position);
+            string toolId = btn.Tag as string;
+
+            if (wasDragged)
+            {
+                // If user dragged the button downward off the top bar (Y > 64), unpin it cleanly like macOS Finder!
+                if (curPt.Y > _topBar.Height + 14 && !string.IsNullOrEmpty(toolId))
+                {
+                    string lbl = _allToolDefs.ContainsKey(toolId) ? _allToolDefs[toolId].ShortLabel : toolId;
+                    List<string> next = new List<string>(_pinnedToolIds);
+                    next.Remove(toolId);
+                    ApplyPinnedTools(next, true);
+                    ShowToast("已將「" + lbl + "」拖離頂部並收回「更多工具 ▾」");
+                }
+                else
+                {
+                    ToolbarConfigManager.SavePinnedToolIds(_pinnedToolIds);
+                    LayoutRightAndDynamicToolbarButtons();
+                    ShowToast("✨ 已更新頂部工具列順序");
+                }
+            }
+            else
+            {
+                // Normal click! Execute the tool action
+                if (!string.IsNullOrEmpty(toolId) && _allToolDefs.ContainsKey(toolId))
+                {
+                    _allToolDefs[toolId].ExecuteAction();
+                }
+            }
+        }
+
+        public void ApplyPinnedTools(List<string> newPinnedIds, bool saveToDisk)
+        {
+            _pinnedToolIds = new List<string>();
+            foreach (string id in newPinnedIds)
+            {
+                if (_allToolDefs.ContainsKey(id) && !_pinnedToolIds.Contains(id))
+                    _pinnedToolIds.Add(id);
+            }
+            if (saveToDisk)
+                ToolbarConfigManager.SavePinnedToolIds(_pinnedToolIds);
+
+            RebuildDynamicPinnedToolbarButtons();
+            RebuildToolsDropdownMenu();
+        }
+
+        public void OpenCustomizeToolbarDialog()
+        {
+            using (CustomizeToolbarDialog dlg = new CustomizeToolbarDialog(
+                _allToolDefs,
+                _orderedAllToolIds,
+                _pinnedToolIds,
+                (liveIds) => ApplyPinnedTools(liveIds, true)))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK)
+                {
+                    ShowToast("✨ 已儲存您的自訂頂部工具列配置！");
+                }
+            }
         }
 
         private void AddAppleMenuItem(ContextMenuStrip menu, string text, EventHandler onClick)

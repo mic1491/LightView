@@ -1,14 +1,14 @@
-# 🌸 LightView 明暗看圖 & 影音錄製全能工具 (Apple 極致清爽版 v2.0.0)
+# 🌸 LightView 明暗看圖 & 影音錄製全能工具 (Apple 極致清爽可自訂版 v2.1.0)
 
-**LightView v2.0** 採用 **macOS 預覽程式風格極致清爽白晝介面**——單排 54px 極簡無邊框工具列、雙側按需收合抽屜面板、6 格蘋果 Launchpad 歡迎頁，並維持單一綠色 `.exe` 免安裝、零外部依賴！
+**LightView v2.1** 採用 **macOS 預覽程式風格極致清爽白晝介面**——單排 54px 極簡無邊框工具列、**自由拖曳釘選與排序自訂工具列**、雙側按需收合抽屜面板、6 格蘋果 Launchpad 歡迎頁，並維持單一綠色 `.exe` 免安裝、零外部依賴！
 
 ---
 
 ## 📥 直接下載執行檔 (Direct Download)
 
 無須安裝，直接點擊下方連結即可下載單一獨立執行檔在 Windows 10 / 11 執行：
-* 👉 **[🚀 點此直接下載 `LightView_Apple清新版.exe` (v2.0.0 獨立執行檔)](https://github.com/mic1491/LightView/raw/main/LightView_Apple%E6%B8%85%E6%96%B0%E7%89%88.exe)**
-* 👉 **[📥 點此直接下載 `LightView.exe` (v2.0.0 標準檔名)](https://github.com/mic1491/LightView/raw/main/LightView.exe)**
+* 👉 **[🚀 點此直接下載 `LightView_Apple清新版.exe` (v2.1.0 獨立執行檔)](https://github.com/mic1491/LightView/raw/main/LightView_Apple%E6%B8%85%E6%96%B0%E7%89%88.exe)**
+* 👉 **[📥 點此直接下載 `LightView.exe` (v2.1.0 標準檔名)](https://github.com/mic1491/LightView/raw/main/LightView.exe)**
 * 👉 **[📦 前往 GitHub Releases 正式發行頁下載](https://github.com/mic1491/LightView/releases/latest)**
 
 ---
