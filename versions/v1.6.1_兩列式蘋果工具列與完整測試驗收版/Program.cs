@@ -186,23 +186,73 @@ namespace LightView
                 }
                 try { File.Delete(tempAvi); } catch { }
 
-                // Test 5: Modal Dialog Opacity Hide/Restore Verification (ensuring no ObjectDisposedException)
+                // Test 5: Real End-to-End MainForm.OpenScreenStudioDialog() -> StartScreenRecordingSession -> Record Frames -> Click FloatingBar Stop Button -> Verify Studio Dialog Stays Open in Post-Production!
                 using (MainForm mainF = new MainForm(null))
-                using (ScreenRecordAndStudioDialog studioDlg = new ScreenRecordAndStudioDialog(mainF, null))
                 {
-                    studioDlg.Opacity = 0.0;
-                    studioDlg.WindowState = FormWindowState.Minimized;
-                    studioDlg.WindowState = FormWindowState.Normal;
-                    studioDlg.Opacity = 1.0;
-                    if (studioDlg.IsDisposed)
+                    mainF.Show();
+                    Application.DoEvents();
+
+                    mainF.OpenScreenStudioDialog();
+                    Application.DoEvents();
+
+                    FieldInfo fiActiveStudio = typeof(MainForm).GetField("_activeStudioDialog", BindingFlags.NonPublic | BindingFlags.Instance);
+                    ScreenRecordAndStudioDialog studioDlg = (ScreenRecordAndStudioDialog)fiActiveStudio.GetValue(mainF);
+
+                    if (studioDlg == null || studioDlg.IsDisposed || !studioDlg.Visible)
                     {
-                        logs.Add("[FAIL] Test 5 studio dialog disposed prematurely");
+                        logs.Add("[FAIL] Test 5 OpenScreenStudioDialog did not open active studio dialog");
                         failed++;
                     }
                     else
                     {
-                        logs.Add("[PASS] Test 5 (Modal Screen Studio Hide/Restore Lifecycle): IsDisposed=False");
+                        // 1. Click 'Start Screen Recording' button on the studio dialog
+                        FieldInfo fiBtnStart = typeof(ScreenRecordAndStudioDialog).GetField("_btnStartRecord", BindingFlags.NonPublic | BindingFlags.Instance);
+                        AppleButton btnStart = (AppleButton)fiBtnStart.GetValue(studioDlg);
+                        MethodInfo miOnClick = typeof(Control).GetMethod("OnClick", BindingFlags.NonPublic | BindingFlags.Instance);
+                        miOnClick.Invoke(btnStart, new object[] { EventArgs.Empty });
+                        Application.DoEvents();
+
+                        // 2. Let capture timer run for ~250ms to capture multiple frames
+                        for (int tick = 0; tick < 5; tick++)
+                        {
+                            System.Threading.Thread.Sleep(55);
+                            Application.DoEvents();
+                        }
+
+                        // 3. Get the FloatingRecordBar and actually click its '_btnStop' ("完成並後製") button!
+                        FieldInfo fiFloatBar = typeof(ScreenRecordAndStudioDialog).GetField("_floatingBar", BindingFlags.NonPublic | BindingFlags.Instance);
+                        FloatingRecordBar floatBar = (FloatingRecordBar)fiFloatBar.GetValue(studioDlg);
+                        FieldInfo fiBtnStop = typeof(FloatingRecordBar).GetField("_btnStop", BindingFlags.NonPublic | BindingFlags.Instance);
+                        AppleButton btnStop = (AppleButton)fiBtnStop.GetValue(floatBar);
+                        miOnClick.Invoke(btnStop, new object[] { EventArgs.Empty });
+
+                        // Process BeginInvoke message queue
+                        for (int tick = 0; tick < 4; tick++)
+                        {
+                            System.Threading.Thread.Sleep(30);
+                            Application.DoEvents();
+                        }
+
+                        FieldInfo fiFrames = typeof(ScreenRecordAndStudioDialog).GetField("_capturedFrameFiles", BindingFlags.NonPublic | BindingFlags.Instance);
+                        List<string> frames = (List<string>)fiFrames.GetValue(studioDlg);
+
+                        bool studioAliveAndVisible = (!studioDlg.IsDisposed && studioDlg.Visible && studioDlg.Opacity == 1.0 && studioDlg.Location.X > -5000 && frames.Count >= 2);
+                        if (!studioAliveAndVisible)
+                        {
+                            logs.Add(string.Format("[FAIL] Test 5 Studio after stop: IsDisposed={0}, Visible={1}, Opacity={2}, Loc={3}, Frames={4}",
+                                studioDlg.IsDisposed, studioDlg.Visible, studioDlg.Opacity, studioDlg.Location, frames.Count));
+                            failed++;
+                        }
+                        else
+                        {
+                            logs.Add(string.Format("[PASS] Test 5 (End-to-End Start Recording -> Click FloatingBar '完成並後製' -> Return to Post-Production Studio): Alive=True, Visible=True, CapturedFrames={0}",
+                                frames.Count));
+                        }
+
+                        studioDlg.Close();
+                        Application.DoEvents();
                     }
+                    mainF.Close();
                 }
             }
             catch (Exception ex)

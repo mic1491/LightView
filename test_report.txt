@@ -2,5 +2,5 @@
 [PASS] Test 2 (Tone & Rotation Engine): AutoBrightness=18, RotatedSize=300x400
 [PASS] Test 3 (Apple Home Screen Wallpaper Safe-Zone): Scale=0.73, OffsetY=0.070, Out=1179x2556
 [PASS] Test 4 (Screen Recording & Intro/Subtitles/Outro AVI Muxer): Size=187688 bytes
-[PASS] Test 5 (Modal Screen Studio Hide/Restore Lifecycle): IsDisposed=False
+[PASS] Test 5 (End-to-End Start Recording -> Click FloatingBar '完成並後製' -> Return to Post-Production Studio): Alive=True, Visible=True, CapturedFrames=14
 === ALL 5 AUTOMATED VERIFICATION TESTS PASSED ===

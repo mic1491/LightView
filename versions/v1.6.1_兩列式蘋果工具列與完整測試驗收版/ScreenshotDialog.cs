@@ -484,6 +484,9 @@ namespace LightView
         private NumericUpDown _numMaxPages;
         private CheckBox _chkCopyToClipboard;
         private TextBox _txtWebUrl;
+        private Point _savedDlgLoc;
+        private Point _savedOwnerLoc;
+        private FormWindowState _savedOwnerState;
 
         public string SavedScreenshotPath { get; private set; }
 
@@ -674,30 +677,39 @@ namespace LightView
 
         private void HideWindowsBeforeCapture()
         {
-            // Use Opacity = 0.0 + Minimized instead of this.Hide() so modal ShowDialog() does not exit early and dispose the form!
+            // Move off-screen with Opacity = 0.0 instead of Minimized/Hide so modal ShowDialog() never receives SW_PARENTCLOSING!
+            _savedDlgLoc = this.Location;
             this.Opacity = 0.0;
-            this.WindowState = FormWindowState.Minimized;
-            if (_ownerMainForm != null)
+            this.Location = new Point(-20000, -20000);
+
+            if (_ownerMainForm != null && !_ownerMainForm.IsDisposed)
             {
+                _savedOwnerState = _ownerMainForm.WindowState;
+                if (_ownerMainForm.WindowState == FormWindowState.Maximized)
+                    _ownerMainForm.WindowState = FormWindowState.Normal;
+                _savedOwnerLoc = _ownerMainForm.Location;
                 _ownerMainForm.Opacity = 0.0;
-                _ownerMainForm.WindowState = FormWindowState.Minimized;
+                _ownerMainForm.Location = new Point(-20000, -20000);
             }
             Application.DoEvents();
-            Thread.Sleep(240);
+            Thread.Sleep(220);
         }
 
         private void RestoreWindowsAfterCapture()
         {
             if (_ownerMainForm != null && !_ownerMainForm.IsDisposed)
             {
-                _ownerMainForm.WindowState = FormWindowState.Normal;
+                _ownerMainForm.Location = _savedOwnerLoc;
+                if (_savedOwnerState == FormWindowState.Maximized)
+                    _ownerMainForm.WindowState = FormWindowState.Maximized;
                 _ownerMainForm.Opacity = 1.0;
                 _ownerMainForm.BringToFront();
             }
             if (!this.IsDisposed)
             {
-                this.WindowState = FormWindowState.Normal;
+                this.Location = _savedDlgLoc;
                 this.Opacity = 1.0;
+                this.BringToFront();
             }
         }
 

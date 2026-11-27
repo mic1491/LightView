@@ -73,6 +73,8 @@ namespace LightView
         // Toast notification
         private string _toastText = "";
         private System.Windows.Forms.Timer _toastTimer;
+        private ScreenRecordAndStudioDialog _activeStudioDialog;
+        private ScreenshotCenterDialog _activeScreenshotDialog;
 
         public MainForm(string initialPath)
         {
@@ -1742,7 +1744,7 @@ namespace LightView
             }
         }
 
-        private void OpenScreenStudioDialog()
+        public void OpenScreenStudioDialog()
         {
             if (_mediaPlayer != null && _mediaPlayer.IsPlaying)
             {
@@ -1750,17 +1752,36 @@ namespace LightView
                 UpdateMediaControlBarState();
             }
 
-            using (ScreenRecordAndStudioDialog dlg = new ScreenRecordAndStudioDialog(this, _currentAdjustedBitmap))
+            if (_activeStudioDialog != null && !_activeStudioDialog.IsDisposed)
             {
-                if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(dlg.ExportedVideoPath))
+                _activeStudioDialog.Show();
+                _activeStudioDialog.WindowState = FormWindowState.Normal;
+                _activeStudioDialog.Opacity = 1.0;
+                _activeStudioDialog.BringToFront();
+                _activeStudioDialog.Activate();
+                return;
+            }
+
+            // CRITICAL: Open ScreenRecordAndStudioDialog as a modeless window via Show() instead of ShowDialog(this)!
+            // A modal ShowDialog() form automatically terminates with DialogResult.Cancel and gets disposed whenever
+            // it or its owner is hidden/minimized during screen recording. Using modeless Show() guarantees it NEVER closes early!
+            ScreenRecordAndStudioDialog dlg = new ScreenRecordAndStudioDialog(this, _currentAdjustedBitmap);
+            _activeStudioDialog = dlg;
+            dlg.FormClosed += (s, e) =>
+            {
+                if (_activeStudioDialog == dlg) _activeStudioDialog = null;
+                if (!string.IsNullOrEmpty(dlg.ExportedVideoPath) && File.Exists(dlg.ExportedVideoPath))
                 {
                     LoadPath(dlg.ExportedVideoPath);
                     ShowToast("🎬 後製影片已合成完畢並自動載入播放：" + Path.GetFileName(dlg.ExportedVideoPath));
                 }
-            }
+            };
+            dlg.Show();
+            dlg.BringToFront();
+            dlg.Activate();
         }
 
-        private void OpenScreenshotCenterDialog()
+        public void OpenScreenshotCenterDialog()
         {
             if (_mediaPlayer != null && _mediaPlayer.IsPlaying)
             {
@@ -1768,14 +1789,30 @@ namespace LightView
                 UpdateMediaControlBarState();
             }
 
-            using (ScreenshotCenterDialog dlg = new ScreenshotCenterDialog(this))
+            if (_activeScreenshotDialog != null && !_activeScreenshotDialog.IsDisposed)
             {
-                if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(dlg.SavedScreenshotPath))
+                _activeScreenshotDialog.Show();
+                _activeScreenshotDialog.WindowState = FormWindowState.Normal;
+                _activeScreenshotDialog.Opacity = 1.0;
+                _activeScreenshotDialog.BringToFront();
+                _activeScreenshotDialog.Activate();
+                return;
+            }
+
+            ScreenshotCenterDialog dlg = new ScreenshotCenterDialog(this);
+            _activeScreenshotDialog = dlg;
+            dlg.FormClosed += (s, e) =>
+            {
+                if (_activeScreenshotDialog == dlg) _activeScreenshotDialog = null;
+                if (!string.IsNullOrEmpty(dlg.SavedScreenshotPath) && File.Exists(dlg.SavedScreenshotPath))
                 {
                     LoadPath(dlg.SavedScreenshotPath);
                     ShowToast("✂️ 截圖已完成！（已自動複製到剪貼簿並載入 LightView）");
                 }
-            }
+            };
+            dlg.Show();
+            dlg.BringToFront();
+            dlg.Activate();
         }
 
         private void ConvertHeicToJpgAction()

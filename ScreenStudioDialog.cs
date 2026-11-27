@@ -737,6 +737,9 @@ namespace LightView
         private System.Windows.Forms.Timer _captureTimer;
         private WaveAudioRecorder _audioRecorder = new WaveAudioRecorder();
         private FloatingRecordBar _floatingBar;
+        private Point _savedDialogLoc;
+        private Point _savedOwnerLoc;
+        private FormWindowState _savedOwnerState;
 
         // Cached preview bitmaps
         private Bitmap _firstFrameCache;
@@ -1403,14 +1406,21 @@ namespace LightView
                 _audioRecorder.StartRecording();
             }
 
-            // Make studio & main form invisible while recording WITHOUT calling this.Hide() (which would close a modal ShowDialog() form and dispose it!)
-            if (_ownerMainForm != null)
-            {
-                _ownerMainForm.Opacity = 0.0;
-                _ownerMainForm.WindowState = FormWindowState.Minimized;
-            }
+            // Move studio & main form off-screen with Opacity = 0.0 while recording.
+            // Because ScreenRecordAndStudioDialog is opened via modeless Show(), hiding/restoring never triggers modal ShowDialog termination.
+            _savedDialogLoc = this.Location;
             this.Opacity = 0.0;
-            this.WindowState = FormWindowState.Minimized;
+            this.Location = new Point(-20000, -20000);
+
+            if (_ownerMainForm != null && !_ownerMainForm.IsDisposed)
+            {
+                _savedOwnerState = _ownerMainForm.WindowState;
+                if (_ownerMainForm.WindowState == FormWindowState.Maximized)
+                    _ownerMainForm.WindowState = FormWindowState.Normal;
+                _savedOwnerLoc = _ownerMainForm.Location;
+                _ownerMainForm.Opacity = 0.0;
+                _ownerMainForm.Location = new Point(-20000, -20000);
+            }
 
             _floatingBar = new FloatingRecordBar();
             _floatingBar.PauseToggleRequested += (s, e) =>
@@ -1429,7 +1439,20 @@ namespace LightView
                 int el = (int)Math.Max(0, (DateTime.Now - _recordStartTime).TotalSeconds - _pausedAccumSec);
                 _floatingBar.UpdateElapsed(el, _isRecordPaused);
             };
-            _floatingBar.StopRequested += (s, e) => StopScreenRecordingSession();
+            _floatingBar.StopRequested += (s, e) =>
+            {
+                // Defer stop handling via BeginInvoke so FloatingRecordBar's button click message finishes cleanly first
+                if (!this.IsDisposed && this.IsHandleCreated)
+                {
+                    this.BeginInvoke((Action)(() => StopScreenRecordingSession()));
+                }
+                else if (!this.IsDisposed)
+                {
+                    StopScreenRecordingSession();
+                }
+            };
+            // Show FloatingRecordBar as an independent top-level TopMost window (without owner)
+            // so closing FloatingRecordBar does not transfer Win32 owner activation in unexpected ways.
             _floatingBar.Show();
 
             _isRecording = true;
@@ -1437,6 +1460,8 @@ namespace LightView
             _pausedAccumSec = 0;
             _recordStartTime = DateTime.Now;
             _captureTimer.Start();
+            // Immediately capture frame 0 so even a very short recording (<100ms) has at least 1 valid frame for post-production!
+            CaptureTimer_Tick(this, EventArgs.Empty);
         }
 
         private void CaptureTimer_Tick(object sender, EventArgs e)
@@ -1496,36 +1521,67 @@ namespace LightView
         {
             if (!_isRecording) return;
             _isRecording = false;
-            _captureTimer.Stop();
+            try { _captureTimer.Stop(); } catch { }
+
+            // Ensure at least 1 frame was captured
+            if (_capturedFrameFiles.Count == 0)
+            {
+                try
+                {
+                    _isRecording = true;
+                    _isRecordPaused = false;
+                    CaptureTimer_Tick(this, EventArgs.Empty);
+                    _isRecording = false;
+                }
+                catch { _isRecording = false; }
+            }
 
             if (_chkRecordMic.Checked)
             {
-                _audioRecorder.StopAndSaveWav(_recordedWavPath);
+                try { _audioRecorder.StopAndSaveWav(_recordedWavPath); } catch { }
             }
 
             if (_floatingBar != null)
             {
-                _floatingBar.Close();
-                _floatingBar.Dispose();
+                FloatingRecordBar barToClose = _floatingBar;
                 _floatingBar = null;
+                try { barToClose.Hide(); barToClose.Close(); barToClose.Dispose(); } catch { }
             }
 
-            if (_ownerMainForm != null)
+            try
             {
-                _ownerMainForm.WindowState = FormWindowState.Normal;
-                _ownerMainForm.Opacity = 1.0;
+                if (_ownerMainForm != null && !_ownerMainForm.IsDisposed)
+                {
+                    _ownerMainForm.Location = _savedOwnerLoc;
+                    if (_savedOwnerState == FormWindowState.Maximized)
+                        _ownerMainForm.WindowState = FormWindowState.Maximized;
+                    _ownerMainForm.Opacity = 1.0;
+                    _ownerMainForm.Show();
+                }
             }
-            if (!this.IsDisposed)
-            {
-                this.WindowState = FormWindowState.Normal;
-                this.Opacity = 1.0;
-                this.BringToFront();
-                this.Activate();
-            }
+            catch { }
 
-            double recSec = (double)_capturedFrameFiles.Count / _recordFps;
-            _btnStartRecord.Text = string.Format("🔴 重新錄製螢幕 (目前已錄製 {0:0.0} 秒，共 {1} 影格)", recSec, _capturedFrameFiles.Count);
-            RenderPreviewAt(0.0);
+            try
+            {
+                if (!this.IsDisposed)
+                {
+                    this.WindowState = FormWindowState.Normal;
+                    this.Location = _savedDialogLoc;
+                    this.Opacity = 1.0;
+                    this.Show();
+                    this.BringToFront();
+                    this.Activate();
+                }
+            }
+            catch { }
+
+            try
+            {
+                double recSec = (double)_capturedFrameFiles.Count / _recordFps;
+                _btnStartRecord.Text = string.Format("🔴 重新錄製螢幕 (目前已錄製 {0:0.0} 秒，共 {1} 影格 — 可在下方加片頭/字幕/片尾)", recSec, _capturedFrameFiles.Count);
+                RenderPreviewAt(0.0);
+            }
+            catch { }
         }
 
         private void BtnExportVideo_Click(object sender, EventArgs e)
