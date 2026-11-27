@@ -6,9 +6,10 @@
 
 ## 📥 直接下載執行檔 (Direct Download)
 
-無須安裝，直接下載下方單一獨立執行檔即可在 Windows 10 / 11 執行：
-* 👉 **[點此下載 `LightView_Apple清新版.exe` (v1.6.1 獨立執行檔)](./LightView_Apple清新版.exe)**
-* 👉 **[點此下載 `LightView.exe` (v1.6.1 標準檔名)](./LightView.exe)**
+無須安裝，直接點擊下方連結即可下載單一獨立執行檔在 Windows 10 / 11 執行：
+* 👉 **[🚀 點此直接下載 `LightView_Apple清新版.exe` (v1.6.2 獨立執行檔)](https://github.com/mic1491/LightView/raw/main/LightView_Apple%E6%B8%85%E6%96%B0%E7%89%88.exe)**
+* 👉 **[📥 點此直接下載 `LightView.exe` (v1.6.2 標準檔名)](https://github.com/mic1491/LightView/raw/main/LightView.exe)**
+* 備用相對連結：[`./LightView_Apple清新版.exe`](./LightView_Apple清新版.exe) ｜ [`./LightView.exe`](./LightView.exe)
 
 ---
 
@@ -36,9 +37,9 @@
 5. **📱 手機 iPhone `HEIC / HEIF` 原生看圖 & 一鍵批次轉 `JPG`**
    * 四重 WIC / Shell / `pillow-heif` 解碼管道，支援直接打開 `.heic` 調光，或點上方 **「手機 HEIC 轉 JPG」** 一鍵批次轉出 95% 高畫質 `.jpg`。
 
-6. **🎥 螢幕錄影錄音 & 影片後製工作室（開場片頭 · 多段字幕 · 閉幕片尾）**
+6. **🎥 螢幕錄影錄音 & 影片後製工作室（開場片頭 · 多段字幕 · 閉幕片尾 · 原生 H.264 MP4 直出）**
    * 支援 HD / Full HD 螢幕錄影、麥克風同步錄音、教學用滑鼠游標黃色高亮光圈、右上角懸浮錄影膠囊。
-   * 錄完後直接進入後製工作室：自由設定 **4 種蘋果風格開場片頭（Intro）**、**多段時間軸字幕（Subtitles）**、**閉幕片尾（Outro）**，並透過內建純 C# RIFF AVI (M-JPEG + PCM) 合成器免外掛直出高清影片。
+   * 錄完後直接進入後製工作室：自由設定 **4 種蘋果風格開場片頭（Intro）**、**多段時間軸字幕（Subtitles）**、**閉幕片尾（Outro）**，並透過 Windows 原生 Media Foundation (`IMFSinkWriter`) 硬體加速直出 **全平台通用 `.MP4 (H.264 + AAC)`**（手機 iPhone/Android、LINE、網頁皆可直接播放），亦支援無損 `.AVI` 匯出。
 
 7. **✂️ 螢幕截圖 & 網頁自動捲動長截圖中心**
    * 支援 **Mac 風格區域框選截圖**、**全螢幕快速截圖**，以及 **網頁／視窗自動捲動長截圖**（內建 `LockBits` 像素特徵重疊比對演算法，自動向下滾輪捲動並無縫拼接為一張超長高清直圖），截圖後自動複製到剪貼簿並載入主視窗。
