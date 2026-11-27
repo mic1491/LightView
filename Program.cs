@@ -8,12 +8,12 @@ using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("LightView 明暗看圖 & 影音錄製全能工具")]
-[assembly: AssemblyDescription("LightView 清新蘋果風格看圖、智慧置中桌布、影片/音樂/DVD/藍光播放、螢幕錄影後製與網頁長截圖")]
-[assembly: AssemblyCompany("Matt")]
+[assembly: AssemblyDescription("LightView 清新蘋果風格看圖、智慧置中桌布、經典多版面列印、蘋果動態投影片/螢幕保護程式、影片/音樂/DVD/藍光播放、螢幕錄影後製與網頁長截圖 — 開發及設計者：Matt")]
+[assembly: AssemblyCompany("開發及設計者：Matt")]
 [assembly: AssemblyProduct("LightView")]
-[assembly: AssemblyCopyright("Copyright (C) 2026 Matt")]
-[assembly: AssemblyVersion("2.3.0.0")]
-[assembly: AssemblyFileVersion("2.3.0.0")]
+[assembly: AssemblyCopyright("Copyright (C) 2026 Matt. All rights reserved.")]
+[assembly: AssemblyVersion("2.3.1.0")]
+[assembly: AssemblyFileVersion("2.3.1.0")]
 
 namespace LightView
 {

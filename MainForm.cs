@@ -105,9 +105,12 @@ namespace LightView
             }
         }
 
+        public const string AppVersion = "v2.3.1";
+        public const string AppAuthor = "Matt";
+
         private void InitializeComponent()
         {
-            this.Text = "LightView 明暗看圖";
+            this.Text = "LightView " + AppVersion + "  —  開發及設計者：" + AppAuthor;
             this.Size = new Size(1360, 840);
             this.MinimumSize = new Size(980, 640);
             this.StartPosition = FormStartPosition.CenterScreen;
@@ -284,6 +287,13 @@ namespace LightView
                     e.Graphics.DrawLine(bottomDiv, 0, _topBar.Height - 1, _topBar.Width, _topBar.Height - 1);
                 }
             };
+            _topBar.MouseUp += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left && e.X >= 10 && e.X <= 52 && e.Y >= 6 && e.Y <= 48)
+                {
+                    OpenAboutDialog();
+                }
+            };
 
             this.Controls.Add(_topBar);
             RebuildDynamicPinnedToolbarButtons();
@@ -378,8 +388,10 @@ namespace LightView
             }
             _toolsMenu.Items.Add(pinSub);
 
-            // 3. Full macOS Drag-and-Drop Customize Toolbar Dialog
+            // 3. Full macOS Drag-and-Drop Customize Toolbar Dialog & About Dialog
             AddAppleMenuItem(_toolsMenu, "⚙️  自訂工具列（拖曳釘選與排序）…", (s, e) => OpenCustomizeToolbarDialog());
+            _toolsMenu.Items.Add(new ToolStripSeparator());
+            AddAppleMenuItem(_toolsMenu, "ℹ️  關於 LightView (" + AppVersion + " · 開發及設計者：" + AppAuthor + ")", (s, e) => OpenAboutDialog());
         }
 
         // Rebuilds dynamic pinned buttons in the center zone of _topBar, supporting live left/right mouse drag reordering!
@@ -595,6 +607,98 @@ namespace LightView
 
             RebuildDynamicPinnedToolbarButtons();
             RebuildToolsDropdownMenu();
+        }
+
+        public void OpenAboutDialog()
+        {
+            using (Form dlg = new Form())
+            {
+                dlg.Text = "關於 LightView";
+                dlg.Size = new Size(440, 390);
+                dlg.FormBorderStyle = FormBorderStyle.FixedDialog;
+                dlg.MaximizeBox = false;
+                dlg.MinimizeBox = false;
+                dlg.StartPosition = FormStartPosition.CenterParent;
+                dlg.BackColor = Color.White;
+                dlg.ForeColor = AppleTheme.TextPrimary;
+                dlg.Font = new Font("Microsoft JhengHei UI", 9.5f);
+                try { dlg.Icon = AppleTheme.CreateRuntimeAppIcon(); } catch { }
+
+                PictureBox picIcon = new PictureBox
+                {
+                    Image = AppleTheme.RenderAppIconBitmap(84),
+                    SizeMode = PictureBoxSizeMode.CenterImage,
+                    Location = new Point(170, 22),
+                    Size = new Size(88, 88),
+                    BackColor = Color.Transparent
+                };
+
+                Label lblName = new Label
+                {
+                    Text = "LightView 明暗看圖 & 全能影音工作室",
+                    Font = new Font("Microsoft JhengHei UI", 12.5f, FontStyle.Bold),
+                    ForeColor = AppleTheme.TextPrimary,
+                    TextAlign = ContentAlignment.MiddleCenter,
+                    Location = new Point(20, 118),
+                    Size = new Size(384, 28)
+                };
+
+                Label lblVer = new Label
+                {
+                    Text = "版本號：" + AppVersion + " (Apple 極致清爽旗艦版)",
+                    Font = new Font("Microsoft JhengHei UI", 9.75f, FontStyle.Bold),
+                    ForeColor = AppleTheme.AccentBlue,
+                    TextAlign = ContentAlignment.MiddleCenter,
+                    Location = new Point(20, 150),
+                    Size = new Size(384, 24)
+                };
+
+                Label lblAuthor = new Label
+                {
+                    Text = "開發及設計者：" + AppAuthor,
+                    Font = new Font("Microsoft JhengHei UI", 11.0f, FontStyle.Bold),
+                    ForeColor = Color.FromArgb(30, 41, 59),
+                    TextAlign = ContentAlignment.MiddleCenter,
+                    Location = new Point(20, 180),
+                    Size = new Size(384, 26)
+                };
+
+                Label lblDesc = new Label
+                {
+                    Text = "看圖調光 · 智慧桌布 · 經典多格相片列印\nmacOS 動態投影片 & iOS 時間天氣螢幕保護程式\n影音 / DVD / 藍光播放 · H.264 MP4 後製 · 防廣告長截圖",
+                    Font = new Font("Microsoft JhengHei UI", 8.5f),
+                    ForeColor = AppleTheme.TextSecondary,
+                    TextAlign = ContentAlignment.MiddleCenter,
+                    Location = new Point(20, 214),
+                    Size = new Size(384, 62)
+                };
+
+                AppleButton btnGitHub = new AppleButton
+                {
+                    Text = "🌐 前往 GitHub 專案與下載頁",
+                    Location = new Point(44, 290),
+                    Size = new Size(216, 36),
+                    CornerRadius = 9f,
+                    Font = new Font("Microsoft JhengHei UI", 8.75f, FontStyle.Bold)
+                };
+                btnGitHub.Click += (s, e) => { try { Process.Start("https://github.com/mic1491/LightView"); } catch { } };
+
+                AppleButton btnOk = new AppleButton
+                {
+                    Text = "確定",
+                    Location = new Point(272, 290),
+                    Size = new Size(108, 36),
+                    IsPrimary = true,
+                    BaseColor = AppleTheme.AccentBlue,
+                    HoverColor = AppleTheme.AccentBlueHover,
+                    CornerRadius = 9f,
+                    Font = new Font("Microsoft JhengHei UI", 9.0f, FontStyle.Bold)
+                };
+                btnOk.Click += (s, e) => dlg.Close();
+
+                dlg.Controls.AddRange(new Control[] { picIcon, lblName, lblVer, lblAuthor, lblDesc, btnGitHub, btnOk });
+                dlg.ShowDialog(this);
+            }
         }
 
         public void OpenCustomizeToolbarDialog()
@@ -1641,7 +1745,7 @@ namespace LightView
         {
             if (_currentIndex < 0 || _currentIndex >= _photos.Count) return;
             PhotoItem item = _photos[_currentIndex];
-            this.Text = string.Format("{0}  ({1} / {2})  —  LightView 明暗看圖與影音播放", item.FileName, _currentIndex + 1, _photos.Count);
+            this.Text = string.Format("{0}  ({1} / {2})  —  LightView {3} · {4}", item.FileName, _currentIndex + 1, _photos.Count, AppVersion, AppAuthor);
             double kb = item.FileSize / 1024.0;
             string sizeStr = kb >= 1024.0 ? string.Format("{0:F2} MB", kb / 1024.0) : string.Format("{0:F0} KB", kb);
 
@@ -1790,17 +1894,21 @@ namespace LightView
                 topY += iconSz + 14f;
             }
 
-            // 3. Clean Title & Subtitle
+            // 3. Clean Title, Version/Author Badge & Subtitle
             using (Font titleFont = new Font("Microsoft JhengHei UI", 22f, FontStyle.Bold))
-            using (Font subFont = new Font("Microsoft JhengHei UI", 10.25f, FontStyle.Regular))
+            using (Font verFont = new Font("Microsoft JhengHei UI", 9.0f, FontStyle.Bold))
+            using (Font subFont = new Font("Microsoft JhengHei UI", 9.75f, FontStyle.Regular))
             using (SolidBrush titleBrush = new SolidBrush(AppleTheme.TextPrimary))
+            using (SolidBrush verBrush = new SolidBrush(AppleTheme.AccentBlue))
             using (SolidBrush subBrush = new SolidBrush(AppleTheme.TextSecondary))
             using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
             {
                 g.DrawString("LightView", titleFont, titleBrush, new PointF(centerX, topY + 12f), sf);
-                topY += 38f;
-                g.DrawString("極致清爽 · 看圖調光 · 智慧桌布 · 影音播放 · 錄影後製 MP4 · 網頁長截圖", subFont, subBrush, new PointF(centerX, topY + 10f), sf);
-                topY += 42f;
+                topY += 35f;
+                g.DrawString("Version " + AppVersion.TrimStart('v') + "   ·   開發及設計者：" + AppAuthor, verFont, verBrush, new PointF(centerX, topY + 8f), sf);
+                topY += 24f;
+                g.DrawString("極致清爽 · 看圖調光 · 智慧桌布 · 經典多格列印 · 蘋果動態投影片 · 錄影後製 MP4 · 網頁長截圖", subFont, subBrush, new PointF(centerX, topY + 8f), sf);
+                topY += 34f;
             }
 
             // 4. 3x2 Interactive Apple Squircle Launchpad Cards (Cleanly surfaces all 6 top capabilities on welcome screen!)
