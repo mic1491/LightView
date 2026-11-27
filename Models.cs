@@ -209,6 +209,17 @@ namespace LightView
             return MediaItemKind.Image;
         }
 
+        public static bool IsSupportedImageFile(string path)
+        {
+            if (string.IsNullOrEmpty(path)) return false;
+            string ext = Path.GetExtension(path).ToLowerInvariant();
+            foreach (string s in ImageExtensions)
+            {
+                if (ext == s) return true;
+            }
+            return false;
+        }
+
         public static bool IsSupportedFile(string path)
         {
             if (string.IsNullOrEmpty(path)) return false;
