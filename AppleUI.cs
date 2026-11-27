@@ -42,17 +42,19 @@ namespace LightView
 
     public static class AppleTheme
     {
-        // Fresh Apple Light Mode (macOS / iOS 清新白晝風格) Palette
-        public static readonly Color BgWindow = Color.FromArgb(245, 245, 247);      // #F5F5F7 Apple System Gray 6 (Light)
-        public static readonly Color BgHeader = Color.FromArgb(255, 255, 255);      // #FFFFFF Pure Frosted White
-        public static readonly Color BgSidebar = Color.FromArgb(250, 251, 253);     // #FAFBFD Airy Sidebar White
-        public static readonly Color BgCanvas = Color.FromArgb(240, 244, 248);      // #F0F4F8 Soft Sky-Gray Canvas
-        public static readonly Color BgCard = Color.FromArgb(255, 255, 255);        // #FFFFFF Pure White Card
-        public static readonly Color BgPill = Color.FromArgb(238, 242, 246);        // #EEF2F6 Soft Pill Button
-        public static readonly Color BgPillHover = Color.FromArgb(224, 232, 242);   // #E0E8F2 Hover Pill
-        public static readonly Color BorderSubtle = Color.FromArgb(226, 232, 240);  // #E2E8F0 Crisp Hairline Divider
-        public static readonly Color TextPrimary = Color.FromArgb(29, 29, 31);      // #1D1D1F Apple Deep Charcoal
-        public static readonly Color TextSecondary = Color.FromArgb(134, 134, 139); // #86868B Apple Cool Gray
+        public static bool IsDarkMode { get; private set; }
+
+        // Dynamic Fresh Apple Light Mode / macOS Midnight Dark Mode Palette
+        public static Color BgWindow = Color.FromArgb(245, 245, 247);      // #F5F5F7 Apple System Gray 6 (Light)
+        public static Color BgHeader = Color.FromArgb(255, 255, 255);      // #FFFFFF Pure Frosted White
+        public static Color BgSidebar = Color.FromArgb(250, 251, 253);     // #FAFBFD Airy Sidebar White
+        public static Color BgCanvas = Color.FromArgb(240, 244, 248);      // #F0F4F8 Soft Sky-Gray Canvas
+        public static Color BgCard = Color.FromArgb(255, 255, 255);        // #FFFFFF Pure White Card
+        public static Color BgPill = Color.FromArgb(238, 242, 246);        // #EEF2F6 Soft Pill Button
+        public static Color BgPillHover = Color.FromArgb(224, 232, 242);   // #E0E8F2 Hover Pill
+        public static Color BorderSubtle = Color.FromArgb(226, 232, 240);  // #E2E8F0 Crisp Hairline Divider
+        public static Color TextPrimary = Color.FromArgb(29, 29, 31);      // #1D1D1F Apple Deep Charcoal
+        public static Color TextSecondary = Color.FromArgb(134, 134, 139); // #86868B Apple Cool Gray
         public static readonly Color AccentBlue = Color.FromArgb(0, 122, 255);      // #007AFF Apple System Blue
         public static readonly Color AccentBlueHover = Color.FromArgb(0, 106, 224);
         public static readonly Color AccentGreen = Color.FromArgb(40, 199, 111);    // #28C76F Fresh Mint Green
@@ -60,6 +62,64 @@ namespace LightView
         public static readonly Color AccentTeal = Color.FromArgb(48, 176, 199);     // #30B0C7 Fresh Sky Teal
         public static readonly Color AccentOrange = Color.FromArgb(255, 149, 0);    // #FF9500 Apple Warm Orange
         public static readonly Color AccentPink = Color.FromArgb(255, 55, 95);      // #FF375F Apple Coral Pink
+
+        public static void SetTheme(bool dark)
+        {
+            IsDarkMode = dark;
+            if (dark)
+            {
+                BgWindow = Color.FromArgb(28, 28, 30);
+                BgHeader = Color.FromArgb(36, 36, 40);
+                BgSidebar = Color.FromArgb(30, 30, 34);
+                BgCanvas = Color.FromArgb(18, 18, 21);
+                BgCard = Color.FromArgb(44, 44, 48);
+                BgPill = Color.FromArgb(52, 52, 58);
+                BgPillHover = Color.FromArgb(68, 68, 76);
+                BorderSubtle = Color.FromArgb(62, 62, 70);
+                TextPrimary = Color.FromArgb(245, 245, 247);
+                TextSecondary = Color.FromArgb(161, 161, 170);
+            }
+            else
+            {
+                BgWindow = Color.FromArgb(245, 245, 247);
+                BgHeader = Color.FromArgb(255, 255, 255);
+                BgSidebar = Color.FromArgb(250, 251, 253);
+                BgCanvas = Color.FromArgb(240, 244, 248);
+                BgCard = Color.FromArgb(255, 255, 255);
+                BgPill = Color.FromArgb(238, 242, 246);
+                BgPillHover = Color.FromArgb(224, 232, 242);
+                BorderSubtle = Color.FromArgb(226, 232, 240);
+                TextPrimary = Color.FromArgb(29, 29, 31);
+                TextSecondary = Color.FromArgb(134, 134, 139);
+            }
+        }
+
+        public static bool LoadSavedDarkModePreference()
+        {
+            try
+            {
+                string p = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LightView", "theme.cfg");
+                if (File.Exists(p))
+                {
+                    bool d = File.ReadAllText(p).Trim() == "dark";
+                    SetTheme(d);
+                    return d;
+                }
+            }
+            catch { }
+            return false;
+        }
+
+        public static void SaveDarkModePreference(bool dark)
+        {
+            try
+            {
+                string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LightView");
+                if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
+                File.WriteAllText(Path.Combine(dir, "theme.cfg"), dark ? "dark" : "light");
+            }
+            catch { }
+        }
 
         public static GraphicsPath CreateRoundedRect(RectangleF rect, float radius)
         {

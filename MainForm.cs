@@ -105,11 +105,12 @@ namespace LightView
             }
         }
 
-        public const string AppVersion = "v2.3.1";
+        public const string AppVersion = "v3.0.0";
         public const string AppAuthor = "Matt";
 
         private void InitializeComponent()
         {
+            AppleTheme.LoadSavedDarkModePreference();
             this.Text = "LightView " + AppVersion + "  —  開發及設計者：" + AppAuthor;
             this.Size = new Size(1360, 840);
             this.MinimumSize = new Size(980, 640);
@@ -158,15 +159,20 @@ namespace LightView
             };
 
             reg(new ToolbarToolDef { Id = "tone", ShortLabel = "調光", MenuLabel = "✨  光影與色調調整面板   (I)", Tooltip = "展開或收合右側「光影與色調調整」面板 (快速鍵 I)", IconType = AppleIconType.MagicWand, IconColor = AppleTheme.AccentOrange, ButtonWidth = 74, ExecuteAction = () => ToggleRightPanel() });
+            reg(new ToolbarToolDef { Id = "annotate", ShortLabel = "標註/裁切", MenuLabel = "✏️  截圖標註 · 個資馬賽克 · 自由裁切   (B)", Tooltip = "紅框、箭頭、文字、個資打碼馬賽克與比例裁切工作室 (快速鍵 B)", IconType = AppleIconType.Sparkles, IconColor = Color.FromArgb(239, 68, 68), ButtonWidth = 100, ExecuteAction = () => OpenAnnotateAndCropDialog() });
             reg(new ToolbarToolDef { Id = "wallpaper", ShortLabel = "設為桌布", MenuLabel = "🖼️  智慧桌布排版 (不擋主體)   (W)", Tooltip = "智慧桌布排版（蘋果主畫面/鎖屏/電腦置中不擋主體，快速鍵 W）", IconType = AppleIconType.Wallpaper, IconColor = AppleTheme.AccentGreen, ButtonWidth = 96, ExecuteAction = () => OpenWallpaperStudio() });
             reg(new ToolbarToolDef { Id = "slideshow", ShortLabel = "投影片/保護", MenuLabel = "🎞️  蘋果動態投影片 & iOS 時間天氣螢幕保護程式   (F5)", Tooltip = "macOS 炫酷轉場投影片輪播 & 將此資料夾設為 iOS 時間天氣螢幕保護程式 (F5)", IconType = AppleIconType.Play, IconColor = Color.FromArgb(168, 85, 247), ButtonWidth = 108, ExecuteAction = () => OpenSlideshowAndScreensaverDialog() });
             reg(new ToolbarToolDef { Id = "screenshot", ShortLabel = "長截圖", MenuLabel = "✂️  螢幕截圖 & 網頁捲動長截圖   (Ctrl+Shift+S)", Tooltip = "螢幕截圖 & 網頁捲動長截圖中心 (Ctrl+Shift+S)", IconType = AppleIconType.Fullscreen, IconColor = Color.FromArgb(14, 165, 233), ButtonWidth = 82, ExecuteAction = () => OpenScreenshotCenterDialog() });
-            reg(new ToolbarToolDef { Id = "record", ShortLabel = "錄影後製", MenuLabel = "🎬  螢幕錄影 & MP4 字幕開場後製   (Ctrl+R)", Tooltip = "螢幕錄影錄音 & MP4 字幕開場後製工作室 (Ctrl+R)", IconType = AppleIconType.Video, IconColor = Color.FromArgb(225, 29, 72), ButtonWidth = 96, ExecuteAction = () => OpenScreenStudioDialog() });
+            reg(new ToolbarToolDef { Id = "record", ShortLabel = "錄影後製", MenuLabel = "🎬  螢幕錄影 & MP4/GIF 字幕開場後製   (Ctrl+R)", Tooltip = "螢幕錄影錄音 & MP4 / 動態 GIF 字幕開場後製工作室 (Ctrl+R)", IconType = AppleIconType.Video, IconColor = Color.FromArgb(225, 29, 72), ButtonWidth = 96, ExecuteAction = () => OpenScreenStudioDialog() });
+            reg(new ToolbarToolDef { Id = "gifmaker", ShortLabel = "製作GIF", MenuLabel = "🎞️  多張照片合成動態 GIF 動圖", Tooltip = "將多張照片一鍵合成循環播放的動態 GIF 圖片（LINE / 簡報免按播放）", IconType = AppleIconType.Video, IconColor = Color.FromArgb(236, 72, 153), ButtonWidth = 88, ExecuteAction = () => OpenGifMakerDialog() });
+            reg(new ToolbarToolDef { Id = "exif", ShortLabel = "EXIF/去個資", MenuLabel = "📷  EXIF 相機資訊 & 一鍵清除 GPS 隱私", Tooltip = "檢視相機拍攝參數與 GPS 位置，一鍵清除個資保護隱私", IconType = AppleIconType.Photo, IconColor = Color.FromArgb(16, 185, 129), ButtonWidth = 112, ExecuteAction = () => OpenExifAndPrivacyDialog() });
+            reg(new ToolbarToolDef { Id = "watermark", ShortLabel = "浮水印/改名", MenuLabel = "💧  批次加浮水印 & 批次重新命名工具", Tooltip = "為整批照片加上半透明/斜紋浮水印，或一鍵批次序號重新命名", IconType = AppleIconType.Copy, IconColor = Color.FromArgb(59, 130, 246), ButtonWidth = 110, ExecuteAction = () => OpenWatermarkAndRenameDialog() });
             reg(new ToolbarToolDef { Id = "disc", ShortLabel = "DVD/藍光", MenuLabel = "💿  DVD / 藍光光碟播放中心   (Ctrl+D)", Tooltip = "開啟 DVD (VIDEO_TS)、藍光 (BDMV) 或 ISO 光碟 (Ctrl+D)", IconType = AppleIconType.Disc, IconColor = Color.FromArgb(79, 70, 229), ButtonWidth = 100, ExecuteAction = () => OpenDiscDialog() });
             reg(new ToolbarToolDef { Id = "heic", ShortLabel = "HEIC轉JPG", MenuLabel = "📱  手機 iPhone HEIC 批次轉 JPG   (Ctrl+H)", Tooltip = "一鍵將手機 iPhone HEIC / HEIF 照片批次轉為 JPG (Ctrl+H)", IconType = AppleIconType.iPhone, IconColor = AppleTheme.AccentOrange, ButtonWidth = 106, ExecuteAction = () => ConvertHeicToJpgAction() });
             reg(new ToolbarToolDef { Id = "pdf", ShortLabel = "轉PDF", MenuLabel = "📄  照片批次轉 PDF 檔案   (Ctrl+Shift+P)", Tooltip = "將照片批次轉成 PDF (Ctrl+Shift+P)", IconType = AppleIconType.PdfDoc, IconColor = AppleTheme.AccentPink, ButtonWidth = 82, ExecuteAction = () => OpenPdfDialog() });
             reg(new ToolbarToolDef { Id = "autoexp", ShortLabel = "自動曝光", MenuLabel = "🪄  自動最佳化曝光   (A)", Tooltip = "一鍵自動最佳化曝光與陰影 (A)", IconType = AppleIconType.Sparkles, IconColor = AppleTheme.AccentOrange, ButtonWidth = 96, ExecuteAction = () => RunAutoExposure() });
             reg(new ToolbarToolDef { Id = "print", ShortLabel = "相片列印", MenuLabel = "🖨️  經典多版面相片列印 (全頁/半頁/4格/9格/35格縮圖)   (Ctrl+P)", Tooltip = "經典多版面相片列印（全頁、1/2半頁、4格、6格、9格、20/35格縮圖，Ctrl+P）", IconType = AppleIconType.Printer, IconColor = AppleTheme.TextPrimary, ButtonWidth = 94, ExecuteAction = () => PrintCurrentPhoto() });
+            reg(new ToolbarToolDef { Id = "theme", ShortLabel = "日夜模式", MenuLabel = "🌗  切換蘋果白晝 / 暗夜深邃模式   (D)", Tooltip = "一鍵切換清爽蘋果白晝模式與 macOS 暗夜深邃護眼模式 (快速鍵 D)", IconType = AppleIconType.Sparkles, IconColor = Color.FromArgb(245, 158, 11), ButtonWidth = 94, ExecuteAction = () => ToggleLightDarkTheme() });
             reg(new ToolbarToolDef { Id = "assoc", ShortLabel = "檔案關聯", MenuLabel = "🔗  PotPlayer 風格一鍵檔案關聯設定…", Tooltip = "PotPlayer 風格一鍵設定圖片、影片、音樂、DVD/藍光檔案關聯", IconType = AppleIconType.LinkAssoc, IconColor = AppleTheme.AccentBlue, ButtonWidth = 96, ExecuteAction = () => RegisterAsDefaultViewer() });
 
             _pinnedToolIds = ToolbarConfigManager.LoadPinnedToolIds(_allToolDefs);
@@ -1866,12 +1872,11 @@ namespace LightView
             int ch = _viewerCanvas.ClientSize.Height;
             if (cw <= 20 || ch <= 20) return;
 
-            // 1. Fresh Airy Apple Morning Sky-Mint Pastel Gradient Backdrop
+            // 1. Fresh Airy Apple Morning Sky-Mint Pastel (or Midnight Dark) Gradient Backdrop
+            Color gradA = AppleTheme.IsDarkMode ? Color.FromArgb(22, 24, 32) : Color.FromArgb(247, 250, 255);
+            Color gradB = AppleTheme.IsDarkMode ? Color.FromArgb(16, 20, 28) : Color.FromArgb(240, 250, 247);
             using (LinearGradientBrush bgGrad = new LinearGradientBrush(
-                new Rectangle(0, 0, cw, ch),
-                Color.FromArgb(247, 250, 255),
-                Color.FromArgb(240, 250, 247),
-                LinearGradientMode.ForwardDiagonal))
+                new Rectangle(0, 0, cw, ch), gradA, gradB, LinearGradientMode.ForwardDiagonal))
             {
                 g.FillRectangle(bgGrad, 0, 0, cw, ch);
             }
@@ -1981,8 +1986,10 @@ namespace LightView
                     }
 
                     using (GraphicsPath cp = AppleTheme.CreateRoundedRect(cardRect, 16f))
-                    using (SolidBrush cb = new SolidBrush(hovered ? Color.White : Color.FromArgb(245, 255, 255, 255)))
-                    using (Pen borderPen = new Pen(hovered ? AppleTheme.AccentBlue : Color.FromArgb(215, 226, 232, 240), hovered ? 1.7f : 1.0f))
+                    using (SolidBrush cb = new SolidBrush(AppleTheme.IsDarkMode
+                        ? (hovered ? Color.FromArgb(56, 58, 66) : Color.FromArgb(40, 42, 48))
+                        : (hovered ? Color.White : Color.FromArgb(245, 255, 255, 255))))
+                    using (Pen borderPen = new Pen(hovered ? AppleTheme.AccentBlue : AppleTheme.BorderSubtle, hovered ? 1.7f : 1.0f))
                     {
                         g.FillPath(cb, cp);
                         g.DrawPath(borderPen, cp);
@@ -2493,6 +2500,124 @@ namespace LightView
             }
         }
 
+        public void ToggleLightDarkTheme()
+        {
+            bool nextDark = !AppleTheme.IsDarkMode;
+            AppleTheme.SetTheme(nextDark);
+            AppleTheme.SaveDarkModePreference(nextDark);
+            ApplyThemeColorsToMainForm();
+            ShowToast(nextDark ? "🌙 已切換為 macOS 暗夜深邃護眼模式" : "☀️ 已切換為清新蘋果白晝模式");
+        }
+
+        private void ApplyThemeColorsToMainForm()
+        {
+            this.BackColor = AppleTheme.BgWindow;
+            this.ForeColor = AppleTheme.TextPrimary;
+            _topBar.BackColor = AppleTheme.BgHeader;
+            _leftSidebar.BackColor = AppleTheme.BgSidebar;
+            _lbThumbnails.BackColor = AppleTheme.BgSidebar;
+            _rightPanel.BackColor = AppleTheme.BgHeader;
+            _viewerCanvas.BackColor = AppleTheme.BgCanvas;
+
+            foreach (Control c in _topBar.Controls)
+            {
+                AppleButton ab = c as AppleButton;
+                if (ab != null && !ab.IsPrimary)
+                {
+                    ab.ForeColor = AppleTheme.TextPrimary;
+                    ab.BaseColor = ab.IsBorderless ? Color.Transparent : AppleTheme.BgPill;
+                    ab.HoverColor = ab.IsBorderless ? AppleTheme.BgPill : AppleTheme.BgPillHover;
+                    if (ab.IconColor == Color.FromArgb(29, 29, 31) || ab.IconColor == Color.FromArgb(245, 245, 247))
+                        ab.IconColor = AppleTheme.TextPrimary;
+                    ab.Invalidate();
+                }
+            }
+            foreach (Control c in _rightPanel.Controls)
+            {
+                if (c is Label) c.ForeColor = AppleTheme.TextPrimary;
+            }
+            _topBar.Invalidate();
+            _leftSidebar.Invalidate();
+            _lbThumbnails.Invalidate();
+            _rightPanel.Invalidate();
+            _viewerCanvas.Invalidate();
+        }
+
+        private void OpenAnnotateAndCropDialog()
+        {
+            if (_currentAdjustedBitmap == null || _currentIndex < 0)
+            {
+                OpenFilesDialog();
+                if (_currentAdjustedBitmap == null || _currentIndex < 0) return;
+            }
+            string srcPath = _photos[_currentIndex].FilePath;
+            using (Bitmap fullAdj = ImageProcessor.ApplyAdjustments(_currentRawBitmap ?? _currentAdjustedBitmap, _photos[_currentIndex].Adjustment))
+            using (PhotoAnnotateAndCropDialog dlg = new PhotoAnnotateAndCropDialog(fullAdj, srcPath))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(dlg.SavedFilePath))
+                {
+                    LoadPath(dlg.SavedFilePath);
+                    ShowToast("✏️ 已儲存標註/裁切圖片並自動載入：" + Path.GetFileName(dlg.SavedFilePath));
+                }
+            }
+        }
+
+        private void OpenExifAndPrivacyDialog()
+        {
+            if (_photos.Count == 0)
+            {
+                OpenFilesDialog();
+                if (_photos.Count == 0) return;
+            }
+            PhotoItem cur = (_currentIndex >= 0 && _currentIndex < _photos.Count) ? _photos[_currentIndex] : null;
+            using (ExifAndPrivacyDialog dlg = new ExifAndPrivacyDialog(cur, _photos))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(dlg.CleanedFilePath))
+                {
+                    ShowToast("🛡️ 已清除 EXIF/GPS 隱私資訊：" + Path.GetFileName(dlg.CleanedFilePath));
+                }
+            }
+        }
+
+        private void OpenWatermarkAndRenameDialog()
+        {
+            if (_photos.Count == 0)
+            {
+                OpenFilesDialog();
+                if (_photos.Count == 0) return;
+            }
+            string curFolder = Path.GetDirectoryName(_photos[0].FilePath);
+            using (WatermarkAndRenameDialog dlg = new WatermarkAndRenameDialog(_photos))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK && dlg.DidRename && Directory.Exists(curFolder))
+                {
+                    LoadFolder(curFolder, null);
+                    ShowToast("🏷️ 批次重新命名完成，已自動重新整理清單！");
+                }
+            }
+        }
+
+        private void OpenGifMakerDialog()
+        {
+            if (_photos.Count == 0)
+            {
+                OpenFilesDialog();
+                if (_photos.Count == 0) return;
+            }
+            List<PhotoItem> list = GetTargetPhotosForAdjustment();
+            if (list.Count <= 1 && _photos.Count > 1)
+                list = new List<PhotoItem>(_photos);
+
+            using (GifMakerDialog dlg = new GifMakerDialog(list))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK && !string.IsNullOrEmpty(dlg.SavedGifPath))
+                {
+                    LoadPath(dlg.SavedGifPath);
+                    ShowToast("🎞️ 動態 GIF 製作完成：" + Path.GetFileName(dlg.SavedGifPath));
+                }
+            }
+        }
+
         private void OpenSlideshowAndScreensaverDialog()
         {
             if (_mediaPlayer != null && _mediaPlayer.IsPlaying)
@@ -2906,6 +3031,16 @@ namespace LightView
             else if (e.KeyCode == Keys.I && !e.Control)
             {
                 ToggleRightPanel();
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.B && !e.Control)
+            {
+                OpenAnnotateAndCropDialog();
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.D && !e.Control)
+            {
+                ToggleLightDarkTheme();
                 e.Handled = true;
             }
             else if (e.KeyCode == Keys.A && !e.Control)

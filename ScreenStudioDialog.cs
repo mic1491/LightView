@@ -1594,16 +1594,17 @@ namespace LightView
 
             using (SaveFileDialog sfd = new SaveFileDialog())
             {
-                sfd.Title = "儲存後製完成的 MP4 影片 (含開場片頭 / 字幕 / 閉幕片尾 / 音訊)";
+                sfd.Title = "儲存後製完成的 MP4 影片 / 動態 GIF (含開場片頭 / 字幕 / 閉幕片尾 / 音訊)";
                 sfd.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
                 sfd.FileName = "LightView_後製影片_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".mp4";
-                sfd.Filter = "MP4 高清全平台通用影片 (*.mp4 - H.264/AAC 手機/LINE/網頁皆可播)|*.mp4|AVI 無損影音檔 (*.avi - M-JPEG/PCM)|*.avi";
+                sfd.Filter = "MP4 高清全平台通用影片 (*.mp4 - H.264/AAC 手機/LINE/網頁皆可播)|*.mp4|動態 GIF 圖片 (*.gif - LINE/簡報自動循環動圖)|*.gif|AVI 無損影音檔 (*.avi - M-JPEG/PCM)|*.avi";
                 sfd.FilterIndex = 1;
 
                 if (sfd.ShowDialog(this) == DialogResult.OK)
                 {
                     string outPath = sfd.FileName;
-                    bool wantMp4 = !outPath.EndsWith(".avi", StringComparison.OrdinalIgnoreCase);
+                    bool wantGif = outPath.EndsWith(".gif", StringComparison.OrdinalIgnoreCase);
+                    bool wantAvi = outPath.EndsWith(".avi", StringComparison.OrdinalIgnoreCase);
 
                     double totalSec = VideoPostCompositor.GetTotalDuration(_capturedFrameFiles, _recordFps, _config);
                     int totalFrames = Math.Max(1, (int)Math.Round(totalSec * _recordFps));
@@ -1614,7 +1615,35 @@ namespace LightView
                     this.Cursor = Cursors.WaitCursor;
                     try
                     {
-                        if (wantMp4)
+                        if (wantGif)
+                        {
+                            // Export compact 640px animated GIF89a at ~8fps so it plays smoothly in LINE / PowerPoint!
+                            int gifW = 640;
+                            int gifH = Math.Max(180, (int)Math.Round(gifW * ((double)_recordHeight / _recordWidth)));
+                            int gifFps = 8;
+                            int gifFramesCount = Math.Max(1, Math.Min(180, (int)Math.Round(totalSec * gifFps)));
+                            List<Bitmap> gifFrames = new List<Bitmap>(gifFramesCount);
+                            try
+                            {
+                                for (int gf = 0; gf < gifFramesCount; gf++)
+                                {
+                                    double tSec = (double)gf / gifFps;
+                                    gifFrames.Add(VideoPostCompositor.RenderCompositeFrameAtTime(
+                                        gifW, gifH, tSec, _capturedFrameFiles, _recordFps, _config, _firstFrameCache, _lastFrameCache));
+                                    if (gf % 4 == 0 || gf == gifFramesCount - 1)
+                                    {
+                                        this.Text = string.Format("🎞️ 正在合成動態 GIF… ({0}%)", ((gf + 1) * 100) / gifFramesCount);
+                                        Application.DoEvents();
+                                    }
+                                }
+                                AnimatedGifEncoder.WriteAnimatedGif(outPath, gifFrames, 1000 / gifFps);
+                            }
+                            finally
+                            {
+                                foreach (Bitmap b in gifFrames) b.Dispose();
+                            }
+                        }
+                        else if (!wantAvi)
                         {
                             // Primary path: Windows Native Media Foundation H.264 + AAC .MP4 hardware/system encoder
                             NativeMp4Muxer.WriteMp4WithAudio(

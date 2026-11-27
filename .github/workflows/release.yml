@@ -19,18 +19,20 @@ jobs:
       - name: Create GitHub Release with Downloadable EXE Assets
         uses: softprops/action-gh-release@v2
         with:
-          name: "🌸 LightView Apple 清新全能版 (${{ github.ref_name }}) · Designed by Matt"
+          name: "🌸 LightView v3.0.0 終極旗艦全能版 (${{ github.ref_name }}) · Designed by Matt"
           body: |
             > **版本號**：`${{ github.ref_name }}` ｜ **開發及設計者**：**Matt**
 
             ## 📥 直接下載執行檔 (Windows 10 / 11 免安裝單一執行檔)
             點擊下方 **Assets** 裡的 **`LightView_Apple清新版.exe`** 或 **`LightView.exe`** 即可直接下載使用！
 
-            ### ✨ 本次更新重點 (`v2.3.1`)
-            * 🏷️ **新增版本號 (`v2.3.1`) 與「開發及設計者：Matt」署名**：優雅呈現於視窗標題列、歡迎首頁、全新蘋果風格「ℹ️ 關於 LightView」視窗（點左上角 App 圖示或「更多工具 ▾」開啟）以及 `.exe` 檔案屬性詳細資料。
-            * 🎞️ **macOS 60fps 動態投影片輪播 & iOS 時間天氣 Windows 螢幕保護程式 (`F5`)**。
-            * 🖨️ **經典多版面相片列印工作室 (`Ctrl+P`)**（全頁／1/2 半頁／4 格／6 格／9 格／20 與 35 格縮圖表）。
-            * ⚙️ **macOS 風格單排可自由拖曳自訂工具列** + 防懸浮廣告長截圖 v3.0 + 原生 H.264 `.MP4` 後製直出。
+            ### ✨ v3.0.0 全能終極旗艦版 — 5 大壓軸新功能全補滿！
+            * ✏️ **截圖與相片標註 · 個資馬賽克 · 自由/比例裁切工作室 (`B`)**：支援紅框、箭頭、自由畫筆、文字標註、像素化馬賽克打碼、16:9 / 4:3 / 1:1 / 證件照比例裁切、多步復原 (`Ctrl+Z`) 與一鍵 `Ctrl+C` 貼進 LINE。
+            * 📷 **EXIF 相機資訊檢視器 & 一鍵清除 GPS/EXIF 隱私資訊**：自動檢測 GPS 位置警告，支援單張與整個資料夾批次去個資。
+            * 💧 **批次浮水印 & 批次重新命名工具**：支援 9 宮格/防盜用滿版斜紋浮水印，與即時預覽序號批次改名。
+            * 🎞️ **純 C# 動態 GIF89a 製作器**：免外掛將多張照片或螢幕錄影直接匯出為無限循環 `.GIF` 動圖（LINE / PowerPoint 自動播放）。
+            * 🌗 **蘋果白晝 / macOS 暗夜深邃雙主題一鍵切換 (`D`)**：日夜護眼自動記憶。
+            * 🎞️ 同步完整收錄：**macOS 60fps 動態投影片 & iOS 時間天氣螢幕保護 (`.scr`)**、**經典多格相片列印**、**可自由拖曳自訂單排工具列**、**防懸浮廣告網頁長截圖 v3.0**、**原生 H.264 `.MP4` 後製**、**DVD/藍光/QuickTime MOV/HEIC 轉 JPG**。
           files: |
             LightView_Apple清新版.exe
             LightView.exe
