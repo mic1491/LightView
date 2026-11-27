@@ -2069,8 +2069,8 @@ namespace LightView
                 else
                 {
                     _btnToggleRightPanel.Text = "調光面板 (I)";
-                    _btnToggleRightPanel.BaseColor = AppleTheme.BgCard;
-                    _btnToggleRightPanel.HoverColor = AppleTheme.BgHover;
+                    _btnToggleRightPanel.BaseColor = AppleTheme.BgPill;
+                    _btnToggleRightPanel.HoverColor = AppleTheme.BgPillHover;
                     _btnToggleRightPanel.IconColor = AppleTheme.AccentBlue;
                 }
                 _btnToggleRightPanel.Invalidate();

@@ -1,7 +1,7 @@
-[PASS] Test 1 (Two-Row Toolbar Audit): Row1=9 buttons (maxRight=1038px), Row2=9 buttons (maxRight=1172px), TopBarWidth=1344px, Overlaps=0
+[PASS] Test 1 (Two-Row Toolbar & On-Demand Right Panel Audit): Row1=10 buttons (maxRight=1162px), Row2=9 buttons (maxRight=1172px), TopBarWidth=1344px, Overlaps=0, RightPanelDefaultHidden=True
 [PASS] Test 2 (Tone & Rotation Engine): AutoBrightness=18, RotatedSize=300x400
 [PASS] Test 3 (Apple Home Screen Wallpaper Safe-Zone): Scale=0.73, OffsetY=0.070, Out=1179x2556
 [PASS] Test 4 (Native Media Foundation H.264 .MP4 Video Post-Production Muxer): ftyp=mp42, Size=169628 bytes
-[FAIL] Test 5 Studio after stop: IsDisposed=False, Visible=True, Opacity=1, Loc={X=234,Y=234}, Frames=0
+[FAIL] Test 5 Studio after stop: IsDisposed=False, Visible=True, Opacity=1, Loc={X=78,Y=78}, Frames=0
 [PASS] Test 6 (News-Portal Floating-Ad-Proof Long-Screenshot Stitcher): Shift=155px (Detected=155px), StitchedH=1060px (Exp=1060px), StickyBotDetected=70px, MiddleAdArtifacts=0!
 === TESTS FAILED: 1 ===
