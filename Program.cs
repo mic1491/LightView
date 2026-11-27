@@ -255,6 +255,81 @@ namespace LightView
                     }
                     mainF.Close();
                 }
+
+                // Test 6: High-Precision Scrolling Long-Screenshot Stitcher (with Sticky Header + Sticky Footer + Multi-Frame Exact Overlap Verification)
+                int pageW = 600;
+                int fullPageH = 1400;
+                int viewH = 400;
+                int stickyHeaderH = 44;
+                int stickyFooterH = 36;
+                int[] scrollOffsets = new int[] { 0, 165, 340, 512, 680 };
+
+                using (Bitmap masterWebPage = new Bitmap(pageW, fullPageH, PixelFormat.Format24bppRgb))
+                {
+                    using (Graphics gm = Graphics.FromImage(masterWebPage))
+                    {
+                        gm.Clear(Color.FromArgb(248, 250, 252));
+                        using (Font fTitle = new Font("Microsoft JhengHei UI", 13f, FontStyle.Bold))
+                        using (Brush bText = new SolidBrush(Color.FromArgb(30, 41, 59)))
+                        using (Pen pCard = new Pen(Color.FromArgb(203, 213, 225), 1f))
+                        {
+                            int idx = 0;
+                            for (int rowY = 50; rowY < fullPageH - 60; rowY += 75)
+                            {
+                                idx++;
+                                gm.FillRectangle(Brushes.White, 30, rowY, pageW - 60, 58);
+                                gm.DrawRectangle(pCard, 30, rowY, pageW - 60, 58);
+                                // Give each article section distinct visual thumbnail block + varied headline length like a real webpage
+                                Color thumbCol = Color.FromArgb(40 + (idx * 37) % 180, 70 + (idx * 61) % 160, 110 + (idx * 89) % 130);
+                                using (SolidBrush sb = new SolidBrush(thumbCol))
+                                {
+                                    gm.FillRectangle(sb, 42 + (idx % 3) * 18, rowY + 10, 64 + (idx * 23) % 90, 38);
+                                }
+                                gm.DrawString("Web Article Section #" + rowY + " — " + new string('★', 1 + (idx % 7)), fTitle, bText, 145 + (idx % 4) * 15, rowY + 16);
+                            }
+                        }
+                    }
+
+                    List<Bitmap> capturedViewports = new List<Bitmap>();
+                    foreach (int scrollY in scrollOffsets)
+                    {
+                        Bitmap vp = new Bitmap(pageW, viewH, PixelFormat.Format24bppRgb);
+                        using (Graphics gv = Graphics.FromImage(vp))
+                        {
+                            // Draw scrolled webpage content
+                            gv.DrawImage(masterWebPage, new Rectangle(0, 0, pageW, viewH), new Rectangle(0, scrollY, pageW, viewH), GraphicsUnit.Pixel);
+                            // Draw fixed Sticky Header (top 44px) and Sticky Footer (bottom 36px) on every viewport frame!
+                            gv.FillRectangle(Brushes.DarkSlateBlue, 0, 0, pageW, stickyHeaderH);
+                            gv.DrawString("FIXED STICKY NAVBAR", SystemFonts.DefaultFont, Brushes.White, 20, 14);
+                            gv.FillRectangle(Brushes.DimGray, 0, viewH - stickyFooterH, pageW, stickyFooterH);
+                            gv.DrawString("FIXED STICKY FOOTER", SystemFonts.DefaultFont, Brushes.White, 20, viewH - 24);
+                        }
+                        capturedViewports.Add(vp);
+                    }
+
+                    // Verify shift detection accuracy between frame 0 (scroll=0) and frame 1 (scroll=165) -> exact shift should be 165px!
+                    int stTop, stBot;
+                    int detectedShift1 = ScrollingStitchEngine.EstimateScrollShiftAndStickyBounds(capturedViewports[0], capturedViewports[1], out stTop, out stBot);
+
+                    using (Bitmap stitched = ScrollingStitchEngine.StitchFramesVertically(capturedViewports))
+                    {
+                        int expectedTotalH = viewH + scrollOffsets[scrollOffsets.Length - 1]; // 400 + 680 = 1080px
+                        int heightError = Math.Abs(stitched.Height - expectedTotalH);
+                        if (Math.Abs(detectedShift1 - 165) > 2 || heightError > 8)
+                        {
+                            logs.Add(string.Format("[FAIL] Test 6 Long-Screenshot Stitcher mismatch: detectedShift={0} (expected 165), stitchedH={1} (expected {2}), stickyTop={3}, stickyBot={4}",
+                                detectedShift1, stitched.Height, expectedTotalH, stTop, stBot));
+                            failed++;
+                        }
+                        else
+                        {
+                            logs.Add(string.Format("[PASS] Test 6 (High-Precision Web Long-Screenshot Stitcher with Sticky Header/Footer Removal): Shift=165px (Detected={0}px), StitchedHeight={1}px (Expected={2}px), StickyTop={3}px, StickyBot={4}px",
+                                detectedShift1, stitched.Height, expectedTotalH, stTop, stBot));
+                        }
+                    }
+
+                    foreach (Bitmap vp in capturedViewports) vp.Dispose();
+                }
             }
             catch (Exception ex)
             {
@@ -262,7 +337,7 @@ namespace LightView
                 failed++;
             }
 
-            logs.Add(failed == 0 ? "=== ALL 5 AUTOMATED VERIFICATION TESTS PASSED ===" : "=== TESTS FAILED: " + failed + " ===");
+            logs.Add(failed == 0 ? "=== ALL 6 AUTOMATED VERIFICATION TESTS PASSED ===" : "=== TESTS FAILED: " + failed + " ===");
             try
             {
                 string reportPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "test_report.txt");

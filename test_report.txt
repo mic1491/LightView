@@ -3,4 +3,5 @@
 [PASS] Test 3 (Apple Home Screen Wallpaper Safe-Zone): Scale=0.73, OffsetY=0.070, Out=1179x2556
 [PASS] Test 4 (Native Media Foundation H.264 .MP4 Video Post-Production Muxer): ftyp=mp42, Size=169628 bytes
 [PASS] Test 5 (End-to-End Start Recording -> Click FloatingBar '完成並後製' -> Return to Post-Production Studio): Alive=True, Visible=True, CapturedFrames=16
-=== ALL 5 AUTOMATED VERIFICATION TESTS PASSED ===
+[PASS] Test 6 (High-Precision Web Long-Screenshot Stitcher with Sticky Header/Footer Removal): Shift=165px (Detected=165px), StitchedHeight=1080px (Expected=1080px), StickyTop=24px, StickyBot=23px
+=== ALL 6 AUTOMATED VERIFICATION TESTS PASSED ===
