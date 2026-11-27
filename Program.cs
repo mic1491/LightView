@@ -52,7 +52,7 @@ namespace LightView
 
             try
             {
-                // Test 1: UI Two-Row Toolbar & Layout Bounds Verification
+                // Test 1: v2.0 Ultra-Clean Single-Row macOS Toolbar & On-Demand Panels Audit
                 using (MainForm form = new MainForm(null))
                 {
                     form.Show();
@@ -61,28 +61,18 @@ namespace LightView
                     FieldInfo fiTop = typeof(MainForm).GetField("_topBar", BindingFlags.NonPublic | BindingFlags.Instance);
                     Panel topBar = (Panel)fiTop.GetValue(form);
 
-                    int row1Count = 0;
-                    int row2Count = 0;
-                    int maxRightRow1 = 0;
-                    int maxRightRow2 = 0;
+                    int btnCount = 0;
+                    int maxRight = 0;
                     List<Rectangle> btnRects = new List<Rectangle>();
 
                     foreach (Control c in topBar.Controls)
                     {
                         if (c is AppleButton)
                         {
-                            if (c.Top < 25)
-                            {
-                                row1Count++;
-                                if (c.Right > maxRightRow1) maxRightRow1 = c.Right;
-                            }
-                            else
-                            {
-                                row2Count++;
-                                if (c.Right > maxRightRow2) maxRightRow2 = c.Right;
-                            }
+                            btnCount++;
+                            if (c.Right > maxRight) maxRight = c.Right;
 
-                            // Verify button is 100% inside topBar client area
+                            // Verify button is 100% inside single-row topBar client area
                             if (c.Right > topBar.ClientSize.Width || c.Bottom > topBar.ClientSize.Height)
                             {
                                 logs.Add("[FAIL] Button out of bounds: " + c.Text + " Bounds=" + c.Bounds + " TopBar=" + topBar.ClientSize);
@@ -102,24 +92,27 @@ namespace LightView
                         }
                     }
 
+                    FieldInfo fiLeft = typeof(MainForm).GetField("_leftSidebar", BindingFlags.NonPublic | BindingFlags.Instance);
                     FieldInfo fiRight = typeof(MainForm).GetField("_rightPanel", BindingFlags.NonPublic | BindingFlags.Instance);
+                    Panel leftSidebar = (Panel)fiLeft.GetValue(form);
                     Panel rightPanel = (Panel)fiRight.GetValue(form);
-                    bool defaultRightHidden = !rightPanel.Visible;
+
+                    bool cleanDefaultPanels = (!leftSidebar.Visible && !rightPanel.Visible && topBar.Height == 54);
                     MethodInfo miToggleRight = typeof(MainForm).GetMethod("ToggleRightPanel", BindingFlags.NonPublic | BindingFlags.Instance);
                     miToggleRight.Invoke(form, null);
                     bool openedRight = rightPanel.Visible;
                     miToggleRight.Invoke(form, null);
                     bool closedRightAgain = !rightPanel.Visible;
 
-                    if (!defaultRightHidden || !openedRight || !closedRightAgain)
+                    if (!cleanDefaultPanels || !openedRight || !closedRightAgain)
                     {
-                        logs.Add("[FAIL] Test 1 Right Panel On-Demand Toggle failed");
+                        logs.Add(string.Format("[FAIL] Test 1 Clean Single-Row UI check failed: TopH={0}, LeftVis={1}, RightVis={2}", topBar.Height, leftSidebar.Visible, rightPanel.Visible));
                         failed++;
                     }
                     else
                     {
-                        logs.Add(string.Format("[PASS] Test 1 (Two-Row Toolbar & On-Demand Right Panel Audit): Row1={0} buttons (maxRight={1}px), Row2={2} buttons (maxRight={3}px), TopBarWidth={4}px, Overlaps=0, RightPanelDefaultHidden=True",
-                            row1Count, maxRightRow1, row2Count, maxRightRow2, topBar.ClientSize.Width));
+                        logs.Add(string.Format("[PASS] Test 1 (v2.0 Single-Row macOS Toolbar & On-Demand Drawers Audit): Height={0}px, Buttons={1}, MaxRight={2}px/{3}px, Overlaps=0, CleanWelcomePanels=True",
+                            topBar.Height, btnCount, maxRight, topBar.ClientSize.Width));
                     }
                     form.Close();
                 }

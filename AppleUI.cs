@@ -522,7 +522,7 @@ namespace LightView
         }
     }
 
-    // Fresh Apple Pill Button with SF Symbol Vector Icon
+    // Fresh Apple Pill Button with SF Symbol Vector Icon & optional ultra-clean Borderless macOS Toolbar style
     public class AppleButton : Control
     {
         public AppleIconType IconType { get; set; }
@@ -531,6 +531,7 @@ namespace LightView
         public Color IconColor { get; set; }
         public float CornerRadius { get; set; }
         public bool IsPrimary { get; set; }
+        public bool IsBorderless { get; set; }
 
         private bool _hovered = false;
         private bool _pressed = false;
@@ -589,26 +590,37 @@ namespace LightView
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
 
             RectangleF rect = new RectangleF(1f, 1f, this.Width - 2.5f, this.Height - 2.5f);
-            using (GraphicsPath path = AppleTheme.CreateRoundedRect(rect, CornerRadius))
+            bool drawBg = !IsBorderless || IsPrimary || _hovered || _pressed;
+
+            if (drawBg)
             {
-                Color fill = _pressed
-                    ? ControlPaint.Dark(BaseColor, 0.04f)
-                    : (_hovered ? HoverColor : BaseColor);
-
-                if (!this.Enabled)
-                    fill = Color.FromArgb(235, 238, 242);
-
-                using (SolidBrush b = new SolidBrush(fill))
+                using (GraphicsPath path = AppleTheme.CreateRoundedRect(rect, CornerRadius))
                 {
-                    g.FillPath(b, path);
-                }
+                    Color fill = _pressed
+                        ? (IsPrimary ? ControlPaint.Dark(BaseColor, 0.08f) : Color.FromArgb(215, 224, 236))
+                        : (_hovered ? HoverColor : (IsBorderless && !IsPrimary ? Color.Transparent : BaseColor));
 
-                Color borderCol = IsPrimary
-                    ? Color.FromArgb(40, 0, 0, 0)
-                    : Color.FromArgb(180, 218, 224, 233);
-                using (Pen borderPen = new Pen(borderCol, 1f))
-                {
-                    g.DrawPath(borderPen, path);
+                    if (!this.Enabled)
+                        fill = IsBorderless ? Color.Transparent : Color.FromArgb(238, 241, 245);
+
+                    if (fill != Color.Transparent)
+                    {
+                        using (SolidBrush b = new SolidBrush(fill))
+                        {
+                            g.FillPath(b, path);
+                        }
+                    }
+
+                    if (!IsBorderless || IsPrimary)
+                    {
+                        Color borderCol = IsPrimary
+                            ? Color.FromArgb(32, 0, 0, 0)
+                            : Color.FromArgb(165, 218, 224, 233);
+                        using (Pen borderPen = new Pen(borderCol, 1f))
+                        {
+                            g.DrawPath(borderPen, path);
+                        }
+                    }
                 }
             }
 
@@ -619,13 +631,13 @@ namespace LightView
 
             if (hasIcon && !hasText)
             {
-                float iconSz = Math.Min(this.Width, this.Height) * 0.54f;
+                float iconSz = Math.Min(this.Width, this.Height) * 0.50f;
                 RectangleF iconRect = new RectangleF((this.Width - iconSz) * 0.5f, (this.Height - iconSz) * 0.5f, iconSz, iconSz);
                 AppleTheme.DrawSymbol(g, IconType, iconRect, symCol);
             }
             else if (hasIcon && hasText)
             {
-                float iconSz = 16f;
+                float iconSz = 15.5f;
                 SizeF textSz = g.MeasureString(this.Text, this.Font);
                 float totalW = iconSz + 5f + textSz.Width;
                 float startX = Math.Max(8f, (this.Width - totalW) * 0.5f);
@@ -649,6 +661,53 @@ namespace LightView
                 }
             }
         }
+    }
+
+    // Crisp macOS-style Light Popover ContextMenuStrip Renderer
+    public class AppleMenuRenderer : ToolStripProfessionalRenderer
+    {
+        public AppleMenuRenderer() : base(new AppleMenuColorTable()) { }
+
+        protected override void OnRenderMenuItemBackground(ToolStripItemRenderEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            RectangleF r = new RectangleF(6, 2, e.Item.Width - 12, e.Item.Height - 4);
+            if (e.Item.Selected && e.Item.Enabled)
+            {
+                using (GraphicsPath gp = AppleTheme.CreateRoundedRect(r, 7f))
+                using (SolidBrush b = new SolidBrush(Color.FromArgb(232, 242, 255)))
+                {
+                    g.FillPath(b, gp);
+                }
+            }
+        }
+
+        protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)
+        {
+            using (Pen p = new Pen(Color.FromArgb(230, 235, 242), 1f))
+            {
+                int y = e.Item.Height / 2;
+                e.Graphics.DrawLine(p, 12, y, e.Item.Width - 12, y);
+            }
+        }
+
+        protected override void OnRenderToolStripBorder(ToolStripRenderEventArgs e)
+        {
+            using (Pen p = new Pen(Color.FromArgb(212, 220, 232), 1f))
+            {
+                e.Graphics.DrawRectangle(p, 0, 0, e.AffectedBounds.Width - 1, e.AffectedBounds.Height - 1);
+            }
+        }
+    }
+
+    public class AppleMenuColorTable : ProfessionalColorTable
+    {
+        public override Color ToolStripDropDownBackground { get { return Color.White; } }
+        public override Color ImageMarginGradientBegin { get { return Color.White; } }
+        public override Color ImageMarginGradientMiddle { get { return Color.White; } }
+        public override Color ImageMarginGradientEnd { get { return Color.White; } }
+        public override Color MenuBorder { get { return Color.FromArgb(212, 220, 232); } }
     }
 
     // Fresh Apple Light Mode Smooth Pill Slider

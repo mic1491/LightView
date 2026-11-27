@@ -34,8 +34,8 @@ namespace LightView
         private FormWindowState _prevWindowState;
         private FormBorderStyle _prevBorderStyle;
 
-        // Home screen interactive cards
-        private RectangleF[] _homeCardRects = new RectangleF[4];
+        // Home screen interactive cards (6 clean Apple squircle cards)
+        private RectangleF[] _homeCardRects = new RectangleF[6];
         private int _hoveredHomeCard = -1;
 
         // UI Controls
@@ -45,8 +45,11 @@ namespace LightView
         private Label _lblBatchStatus;
         private Panel _rightPanel;
         private AppleButton _btnToggleRightPanel;
+        private AppleButton _btnToggleLeftSidebar;
+        private ContextMenuStrip _openMenu;
+        private ContextMenuStrip _toolsMenu;
         private bool _userOpenedRightPanel = false;
-        private bool _prevLeftVisibleBeforeFs = true;
+        private bool _prevLeftVisibleBeforeFs = false;
         private bool _prevRightVisibleBeforeFs = false;
         private DoubleBufferedPanel _viewerCanvas;
 
@@ -132,140 +135,181 @@ namespace LightView
 
         private void BuildTopToolbar()
         {
+            // v2.0 Ultra-Clean Single-Row macOS Preview Style Toolbar (54px height, airy breathing room, zero visual clutter!)
             _topBar = new Panel
             {
                 Dock = DockStyle.Top,
-                Height = 90,
-                BackColor = AppleTheme.BgHeader,
-                Padding = new Padding(12, 6, 12, 6)
+                Height = 54,
+                BackColor = Color.FromArgb(252, 253, 255),
+                Padding = new Padding(12, 8, 12, 8)
             };
+
+            BuildAppleDropdownMenus();
+
+            // Left Group (File & Navigation)
+            int xL = 56;
+            int y = 10;
+
+            AppleButton btnOpen = AddCleanToolbarBtn("開啟 ▾", AppleIconType.Photo, "開啟照片/影片/音樂、資料夾或 DVD/藍光光碟 (Ctrl+O)", ref xL, y, 86, false, false, AppleTheme.AccentBlue, (s, e) =>
+            {
+                AppleButton b = (AppleButton)s;
+                _openMenu.Show(b, new Point(0, b.Height + 4));
+            });
+
+            _btnToggleLeftSidebar = AddCleanToolbarBtn("", AppleIconType.Sidebar, "展開或收合左側相簿縮圖清單 (Tab)", ref xL, y, 36, false, true, AppleTheme.TextPrimary, (s, e) => ToggleSidebar());
+            xL += 6;
+            AddCleanToolbarBtn("", AppleIconType.ChevronLeft, "上一張 / 上一部 (←)", ref xL, y, 34, false, true, AppleTheme.TextPrimary, (s, e) => NavigatePhoto(-1));
+            AddCleanToolbarBtn("", AppleIconType.ChevronRight, "下一張 / 下一部 (→)", ref xL, y, 34, false, true, AppleTheme.TextPrimary, (s, e) => NavigatePhoto(1));
+
+            // Center Group (Core Everyday Actions — Borderless Minimalist)
+            int xC = 280;
+            AddCleanToolbarBtn("", AppleIconType.RotateLeft, "向左旋轉 90°", ref xC, y, 34, false, true, AppleTheme.TextPrimary, (s, e) => RotateCurrent(-90));
+            AddCleanToolbarBtn("", AppleIconType.RotateRight, "向右旋轉 90° (R)", ref xC, y, 34, false, true, AppleTheme.TextPrimary, (s, e) => RotateCurrent(90));
+            xC += 6;
+
+            _btnToggleRightPanel = AddCleanToolbarBtn("調光", AppleIconType.MagicWand, "展開或收合右側「光影與色調調整」面板 (快速鍵 I)", ref xC, y, 74, false, true, AppleTheme.AccentOrange, (s, e) => ToggleRightPanel());
+
+            AddCleanToolbarBtn("設為桌布", AppleIconType.Wallpaper, "智慧桌布排版（蘋果主畫面/鎖屏/電腦置中不擋主體，快速鍵 W）", ref xC, y, 96, false, true, AppleTheme.AccentGreen, (s, e) => OpenWallpaperStudio());
+
+            // Quick-Access Creation Buttons (Clean borderless pills so screenshot & record stay 1-click away without rainbow color fatigue)
+            xC += 8;
+            AddCleanToolbarBtn("長截圖", AppleIconType.Fullscreen, "螢幕截圖 & 網頁捲動長截圖中心 (Ctrl+Shift+S)", ref xC, y, 82, false, true, Color.FromArgb(14, 165, 233), (s, e) => OpenScreenshotCenterDialog());
+            AddCleanToolbarBtn("錄影後製", AppleIconType.Video, "螢幕錄影錄音 & MP4 字幕開場後製工作室 (Ctrl+R)", ref xC, y, 96, false, true, Color.FromArgb(225, 29, 72), (s, e) => OpenScreenStudioDialog());
+
+            // Right-Aligned Group (Toolbox Popover + Single Accent Blue Export Button + Fullscreen)
+            AppleButton btnTools = new AppleButton
+            {
+                Text = "更多工具 ▾",
+                IconType = AppleIconType.Sparkles,
+                IconColor = Color.FromArgb(99, 102, 241),
+                IsPrimary = false,
+                IsBorderless = false,
+                BaseColor = AppleTheme.BgPill,
+                HoverColor = AppleTheme.BgPillHover,
+                Size = new Size(104, 34),
+                CornerRadius = 9f,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            btnTools.Click += (s, e) => _toolsMenu.Show(btnTools, new Point(btnTools.Width - _toolsMenu.Width, btnTools.Height + 4));
+            new ToolTip().SetToolTip(btnTools, "DVD/藍光播放、手機 HEIC 轉 JPG、照片轉 PDF、列印與一鍵檔案關聯");
+
+            AppleButton btnExport = new AppleButton
+            {
+                Text = "匯出",
+                IconType = AppleIconType.ExportShare,
+                IconColor = Color.White,
+                IsPrimary = true,
+                BaseColor = AppleTheme.AccentBlue,
+                HoverColor = AppleTheme.AccentBlueHover,
+                Size = new Size(80, 34),
+                CornerRadius = 9f,
+                Font = new Font("Microsoft JhengHei UI", 9.0f, FontStyle.Bold),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            btnExport.Click += (s, e) => OpenExportDialog(false);
+            new ToolTip().SetToolTip(btnExport, "批次匯出或壓縮轉小檔 (Ctrl+E)");
+
+            AppleButton btnFull = new AppleButton
+            {
+                Text = "",
+                IconType = AppleIconType.Fullscreen,
+                IconColor = AppleTheme.TextPrimary,
+                IsPrimary = false,
+                IsBorderless = true,
+                BaseColor = Color.Transparent,
+                HoverColor = AppleTheme.BgPill,
+                Size = new Size(34, 34),
+                CornerRadius = 9f,
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            btnFull.Click += (s, e) => ToggleFullScreen();
+            new ToolTip().SetToolTip(btnFull, "切換全螢幕檢視 (F11)");
+
+            // Position right-aligned buttons relative to initial _topBar width
+            Action layoutRightButtons = () =>
+            {
+                int rightEdge = _topBar.ClientSize.Width - 14;
+                btnFull.Location = new Point(rightEdge - btnFull.Width, y);
+                btnExport.Location = new Point(btnFull.Left - 8 - btnExport.Width, y);
+                btnTools.Location = new Point(btnExport.Left - 8 - btnTools.Width, y);
+            };
+            _topBar.Controls.Add(btnTools);
+            _topBar.Controls.Add(btnExport);
+            _topBar.Controls.Add(btnFull);
+            _topBar.Resize += (s, e) => layoutRightButtons();
+
             _topBar.Paint += (s, e) =>
             {
                 e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                // Draw Apple App Icon on far left spanning the two rows
+                // Crisp Apple Squircle App Icon on far left
                 if (_heroAppIconBmp != null)
                 {
-                    e.Graphics.DrawImage(_heroAppIconBmp, new Rectangle(12, 23, 42, 42));
+                    e.Graphics.DrawImage(_heroAppIconBmp, new Rectangle(14, 10, 34, 34));
                 }
-                // Subtle horizontal divider between Row 1 and Row 2, plus bottom border
-                using (Pen rowDiv = new Pen(Color.FromArgb(238, 242, 246), 1f))
+                // Hairline subtle separators between logical groups + bottom border
+                using (Pen vDiv = new Pen(Color.FromArgb(228, 234, 242), 1f))
                 using (Pen bottomDiv = new Pen(AppleTheme.BorderSubtle, 1f))
                 {
-                    e.Graphics.DrawLine(rowDiv, 64, 45, _topBar.Width - 14, 45);
+                    e.Graphics.DrawLine(vDiv, 266, 15, 266, _topBar.Height - 15);
                     e.Graphics.DrawLine(bottomDiv, 0, _topBar.Height - 1, _topBar.Width, _topBar.Height - 1);
                 }
             };
 
-            // =========================================================================
-            // 第一列 (Row 1, Y = 6): 核心看圖、方向切換、旋轉調光、設為桌布 與 匯出
-            // =========================================================================
-            int x1 = 64;
-            int y1 = 6;
-            AddToolbarButtonAt("開啟檔案", AppleIconType.Photo, "開啟圖片、影片或音樂檔 (Ctrl+O)", ref x1, y1, 98, false, AppleTheme.AccentBlue, (s, e) => OpenFilesDialog());
-            AddToolbarButtonAt("開啟資料夾", AppleIconType.Folder, "開啟整個相簿或影音資料夾 (Ctrl+Shift+O)", ref x1, y1, 108, false, AppleTheme.AccentOrange, (s, e) => OpenFolderDialog());
-            x1 += 6;
-            AddToolbarButtonAt("上一張", AppleIconType.ChevronLeft, "上一張 / 上一部 (←)", ref x1, y1, 76, false, AppleTheme.TextPrimary, (s, e) => NavigatePhoto(-1));
-            AddToolbarButtonAt("下一張", AppleIconType.ChevronRight, "下一張 / 下一部 (→)", ref x1, y1, 76, false, AppleTheme.TextPrimary, (s, e) => NavigatePhoto(1));
-            x1 += 6;
-            AddToolbarButtonAt("左轉", AppleIconType.RotateLeft, "向左旋轉 90°", ref x1, y1, 68, false, AppleTheme.TextPrimary, (s, e) => RotateCurrent(-90));
-            AddToolbarButtonAt("右轉", AppleIconType.RotateRight, "向右旋轉 90° (R)", ref x1, y1, 68, false, AppleTheme.TextPrimary, (s, e) => RotateCurrent(90));
-            AddToolbarButtonAt("自動曝光", AppleIconType.MagicWand, "智慧調整亮度與陰影 (A)", ref x1, y1, 94, false, AppleTheme.AccentOrange, (s, e) => RunAutoExposure());
-            x1 += 8;
-
-            // Primary Fresh Mint Green Button: Smart Wallpaper Studio
-            AppleButton btnWallpaper = AddToolbarButtonAt(
-                "設為桌布 / 智慧置中排版",
-                AppleIconType.Wallpaper,
-                "把照片或目前影片畫面設成電腦/手機桌布（置中不擋主體，快速鍵 W）",
-                ref x1,
-                y1,
-                192,
-                true,
-                Color.White,
-                (s, e) => OpenWallpaperStudio());
-            btnWallpaper.BaseColor = AppleTheme.AccentGreen;
-            btnWallpaper.HoverColor = AppleTheme.AccentGreenHover;
-            btnWallpaper.Font = new Font("Microsoft JhengHei UI", 9.0f, FontStyle.Bold);
-            x1 += 4;
-
-            // Primary Apple Blue Button: Export (Ends Row 1 cleanly)
-            AppleButton btnExport = AddToolbarButtonAt(
-                "匯出 / 轉小檔",
-                AppleIconType.ExportShare,
-                "批次匯出或壓縮轉小檔 (Ctrl+E)",
-                ref x1,
-                y1,
-                122,
-                true,
-                Color.White,
-                (s, e) => OpenExportDialog(false));
-            btnExport.BaseColor = AppleTheme.AccentBlue;
-            btnExport.HoverColor = AppleTheme.AccentBlueHover;
-            btnExport.Font = new Font("Microsoft JhengHei UI", 9.0f, FontStyle.Bold);
-            x1 += 4;
-
-            // On-Demand Collapsible Right Adjustment Panel Toggle (Hidden by default for spacious viewing!)
-            _btnToggleRightPanel = AddToolbarButtonAt(
-                "調光面板 (I)",
-                AppleIconType.MagicWand,
-                "展開或收合右側「光影與色調調整」面板（平時隱藏讓看圖畫面更寬敞，快速鍵 I）",
-                ref x1,
-                y1,
-                114,
-                false,
-                AppleTheme.AccentBlue,
-                (s, e) => ToggleRightPanel());
-
-            // =========================================================================
-            // 第二列 (Row 2, Y = 49): 螢幕截圖/網頁長截圖、錄影後製、DVD/藍光、HEIC轉JPG、PDF、一鍵關聯、視窗檢視
-            // =========================================================================
-            int x2 = 64;
-            int y2 = 49;
-
-            AppleButton btnScreenshot = AddToolbarButtonAt(
-                "螢幕截圖 / 網頁長截圖",
-                AppleIconType.Fullscreen,
-                "螢幕區域截圖、全螢幕截圖 & 網頁自動捲動長截圖 (Ctrl+Shift+S)",
-                ref x2,
-                y2,
-                168,
-                true,
-                Color.White,
-                (s, e) => OpenScreenshotCenterDialog());
-            btnScreenshot.BaseColor = Color.FromArgb(14, 165, 233);
-            btnScreenshot.HoverColor = Color.FromArgb(2, 132, 199);
-            btnScreenshot.Font = new Font("Microsoft JhengHei UI", 8.75f, FontStyle.Bold);
-
-            AppleButton btnRecStudio = AddToolbarButtonAt(
-                "螢幕錄影 & 字幕開場後製",
-                AppleIconType.Video,
-                "螢幕錄影錄音 & 影片後製工作室：加字幕、開場片頭、閉幕片尾 (Ctrl+R)",
-                ref x2,
-                y2,
-                182,
-                true,
-                Color.White,
-                (s, e) => OpenScreenStudioDialog());
-            btnRecStudio.BaseColor = Color.FromArgb(225, 29, 72);
-            btnRecStudio.HoverColor = Color.FromArgb(190, 18, 60);
-            btnRecStudio.Font = new Font("Microsoft JhengHei UI", 8.75f, FontStyle.Bold);
-
-            AddToolbarButtonAt("DVD / 藍光播放", AppleIconType.Disc, "開啟 DVD (VIDEO_TS)、藍光 (BDMV) 光碟或 ISO 映像檔 (Ctrl+D)", ref x2, y2, 122, false, Color.FromArgb(79, 70, 229), (s, e) => OpenDiscDialog());
-            x2 += 6;
-
-            AddToolbarButtonAt("手機 HEIC 轉 JPG", AppleIconType.iPhone, "一鍵將手機 iPhone HEIC / HEIF 照片批次轉為 JPG 格式 (Ctrl+H)", ref x2, y2, 132, false, AppleTheme.AccentOrange, (s, e) => ConvertHeicToJpgAction());
-            AddToolbarButtonAt("照片轉 PDF", AppleIconType.PdfDoc, "將照片轉成 PDF (Ctrl+Shift+P)", ref x2, y2, 102, false, AppleTheme.AccentPink, (s, e) => OpenPdfDialog());
-            AddToolbarButtonAt("列印", AppleIconType.Printer, "列印目前照片 (Ctrl+P)", ref x2, y2, 68, false, AppleTheme.TextPrimary, (s, e) => PrintCurrentPhoto());
-            x2 += 6;
-
-            AddToolbarButtonAt("一鍵檔案關聯", AppleIconType.LinkAssoc, "PotPlayer 風格一鍵設定圖片、影片、音樂、DVD/藍光檔案關聯", ref x2, y2, 112, false, AppleTheme.AccentBlue, (s, e) => RegisterAsDefaultViewer());
-            AddToolbarButtonAt("側欄 (Tab)", AppleIconType.Sidebar, "切換左側相簿縮圖清單欄 (Tab)", ref x2, y2, 88, false, AppleTheme.TextPrimary, (s, e) => ToggleSidebar());
-            AddToolbarButtonAt("全螢幕", AppleIconType.Fullscreen, "切換全螢幕檢視 (F11)", ref x2, y2, 74, false, AppleTheme.TextPrimary, (s, e) => ToggleFullScreen());
-
             this.Controls.Add(_topBar);
+            layoutRightButtons();
         }
 
-        private AppleButton AddToolbarButtonAt(string text, AppleIconType icon, string tooltip, ref int x, int y, int width, bool isPrimary, Color iconColor, EventHandler onClick)
+        private void BuildAppleDropdownMenus()
+        {
+            Font menuFont = new Font("Microsoft JhengHei UI", 9.5f);
+
+            // 1. Open Popover Menu
+            _openMenu = new ContextMenuStrip
+            {
+                Renderer = new AppleMenuRenderer(),
+                ShowImageMargin = false,
+                Font = menuFont,
+                Padding = new Padding(4, 6, 4, 6),
+                BackColor = Color.White
+            };
+            AddAppleMenuItem(_openMenu, "🖼️  開啟照片 / 影片 / 音樂檔…   (Ctrl+O)", (s, e) => OpenFilesDialog());
+            AddAppleMenuItem(_openMenu, "📂  開啟整個相簿 / 媒體資料夾…   (Ctrl+Shift+O)", (s, e) => OpenFolderDialog());
+            _openMenu.Items.Add(new ToolStripSeparator());
+            AddAppleMenuItem(_openMenu, "💿  開啟 DVD / 藍光光碟 / ISO…   (Ctrl+D)", (s, e) => OpenDiscDialog());
+
+            // 2. Creative & Utility Toolbox Popover Menu
+            _toolsMenu = new ContextMenuStrip
+            {
+                Renderer = new AppleMenuRenderer(),
+                ShowImageMargin = false,
+                Font = menuFont,
+                Padding = new Padding(4, 6, 4, 6),
+                BackColor = Color.White
+            };
+            AddAppleMenuItem(_toolsMenu, "✂️  螢幕截圖 & 網頁捲動長截圖   (Ctrl+Shift+S)", (s, e) => OpenScreenshotCenterDialog());
+            AddAppleMenuItem(_toolsMenu, "🎬  螢幕錄影 & MP4 字幕開場後製   (Ctrl+R)", (s, e) => OpenScreenStudioDialog());
+            AddAppleMenuItem(_toolsMenu, "💿  DVD / 藍光光碟播放中心   (Ctrl+D)", (s, e) => OpenDiscDialog());
+            _toolsMenu.Items.Add(new ToolStripSeparator());
+            AddAppleMenuItem(_toolsMenu, "📱  手機 iPhone HEIC 批次轉 JPG   (Ctrl+H)", (s, e) => ConvertHeicToJpgAction());
+            AddAppleMenuItem(_toolsMenu, "📄  照片批次轉 PDF 檔案   (Ctrl+Shift+P)", (s, e) => OpenPdfDialog());
+            AddAppleMenuItem(_toolsMenu, "✨  自動最佳化曝光   (A)", (s, e) => RunAutoExposure());
+            AddAppleMenuItem(_toolsMenu, "🖨️  列印目前照片   (Ctrl+P)", (s, e) => PrintCurrentPhoto());
+            _toolsMenu.Items.Add(new ToolStripSeparator());
+            AddAppleMenuItem(_toolsMenu, "🔗  PotPlayer 風格一鍵檔案關聯設定…", (s, e) => RegisterAsDefaultViewer());
+        }
+
+        private void AddAppleMenuItem(ContextMenuStrip menu, string text, EventHandler onClick)
+        {
+            ToolStripMenuItem item = new ToolStripMenuItem(text)
+            {
+                Padding = new Padding(10, 6, 14, 6),
+                ForeColor = AppleTheme.TextPrimary
+            };
+            item.Click += onClick;
+            menu.Items.Add(item);
+        }
+
+        private AppleButton AddCleanToolbarBtn(string text, AppleIconType icon, string tooltip, ref int x, int y, int width, bool isPrimary, bool isBorderless, Color iconColor, EventHandler onClick)
         {
             AppleButton btn = new AppleButton
             {
@@ -273,6 +317,9 @@ namespace LightView
                 IconType = icon,
                 IconColor = iconColor,
                 IsPrimary = isPrimary,
+                IsBorderless = isBorderless,
+                BaseColor = isBorderless ? Color.Transparent : AppleTheme.BgPill,
+                HoverColor = isBorderless ? AppleTheme.BgPill : AppleTheme.BgPillHover,
                 Location = new Point(x, y),
                 Size = new Size(width, 34),
                 CornerRadius = 9f
@@ -281,7 +328,7 @@ namespace LightView
             ToolTip tt = new ToolTip();
             tt.SetToolTip(btn, tooltip);
             _topBar.Controls.Add(btn);
-            x += width + 6;
+            x += width + 4;
             return btn;
         }
 
@@ -290,9 +337,10 @@ namespace LightView
             _leftSidebar = new Panel
             {
                 Dock = DockStyle.Left,
-                Width = 256,
+                Width = 248,
                 BackColor = AppleTheme.BgSidebar,
-                Padding = new Padding(10, 12, 10, 10)
+                Padding = new Padding(10, 12, 10, 10),
+                Visible = false // Hidden on clean welcome screen; auto-opens when a multi-photo album is loaded (or toggle via Tab)
             };
             _leftSidebar.Paint += (s, e) =>
             {
@@ -991,6 +1039,10 @@ namespace LightView
                 }
 
                 RefreshThumbnailList();
+                if (_photos.Count > 1 && !_leftSidebar.Visible && !_isFullScreen)
+                {
+                    _leftSidebar.Visible = true;
+                }
                 if (_photos.Count > 0)
                 {
                     SelectPhoto(selectIdx, true);
@@ -1346,6 +1398,15 @@ namespace LightView
 
             g.DrawImage(bmpToShow, new RectangleF(drawX, drawY, drawW, drawH));
 
+            // Floating frosted-glass bottom status capsule (shows filename, index & zoom neatly without cluttering top bar)
+            if (_currentIndex >= 0 && _currentIndex < _photos.Count && string.IsNullOrEmpty(_toastText))
+            {
+                PhotoItem curItem = _photos[_currentIndex];
+                string cap = string.Format("{0}   ·   {1} / {2}   ·   {3}%",
+                    curItem.FileName, _currentIndex + 1, _photos.Count, (int)Math.Round(_zoom * 100f));
+                DrawFrostedStatusCapsule(g, cap, new Point(cw / 2, ch - 28));
+            }
+
             if (_holdingSpaceForOriginal)
             {
                 DrawPillBanner(g, "原圖預覽 (放開空白鍵恢復)", new Point(cw / 2, 36), AppleTheme.AccentOrange);
@@ -1354,6 +1415,30 @@ namespace LightView
             if (!string.IsNullOrEmpty(_toastText))
             {
                 DrawPillBanner(g, _toastText, new Point(cw / 2, ch - 46), AppleTheme.AccentBlue);
+            }
+        }
+
+        private void DrawFrostedStatusCapsule(Graphics g, string text, Point centerPos)
+        {
+            using (Font f = new Font("Microsoft JhengHei UI", 8.5f, FontStyle.Regular))
+            {
+                SizeF sz = g.MeasureString(text, f);
+                RectangleF rect = new RectangleF(
+                    centerPos.X - sz.Width * 0.5f - 16f,
+                    centerPos.Y - sz.Height * 0.5f - 5f,
+                    sz.Width + 32f,
+                    sz.Height + 10f);
+
+                using (GraphicsPath path = AppleTheme.CreateRoundedRect(rect, rect.Height * 0.5f))
+                using (SolidBrush bg = new SolidBrush(Color.FromArgb(215, 255, 255, 255)))
+                using (Pen border = new Pen(Color.FromArgb(180, 215, 224, 236), 1f))
+                using (SolidBrush tb = new SolidBrush(Color.FromArgb(71, 85, 105)))
+                using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                {
+                    g.FillPath(bg, path);
+                    g.DrawPath(border, path);
+                    g.DrawString(text, f, tb, rect, sf);
+                }
             }
         }
 
@@ -1366,91 +1451,99 @@ namespace LightView
             // 1. Fresh Airy Apple Morning Sky-Mint Pastel Gradient Backdrop
             using (LinearGradientBrush bgGrad = new LinearGradientBrush(
                 new Rectangle(0, 0, cw, ch),
-                Color.FromArgb(245, 249, 255),
-                Color.FromArgb(238, 250, 246),
+                Color.FromArgb(247, 250, 255),
+                Color.FromArgb(240, 250, 247),
                 LinearGradientMode.ForwardDiagonal))
             {
                 g.FillRectangle(bgGrad, 0, 0, cw, ch);
             }
 
-            // Soft decorative pastel bokeh circles for fresh depth
-            using (SolidBrush glowBlue = new SolidBrush(Color.FromArgb(22, 56, 189, 248)))
-            using (SolidBrush glowMint = new SolidBrush(Color.FromArgb(22, 52, 211, 153)))
+            using (SolidBrush glowBlue = new SolidBrush(Color.FromArgb(18, 56, 189, 248)))
+            using (SolidBrush glowMint = new SolidBrush(Color.FromArgb(18, 52, 211, 153)))
             {
-                g.FillEllipse(glowBlue, cw * 0.08f, -ch * 0.1f, cw * 0.45f, cw * 0.45f);
-                g.FillEllipse(glowMint, cw * 0.52f, ch * 0.45f, cw * 0.45f, cw * 0.45f);
+                g.FillEllipse(glowBlue, cw * 0.06f, -ch * 0.12f, cw * 0.42f, cw * 0.42f);
+                g.FillEllipse(glowMint, cw * 0.54f, ch * 0.48f, cw * 0.42f, cw * 0.42f);
             }
 
             float centerX = cw * 0.5f;
-            float topY = Math.Max(28f, ch * 0.08f);
+            float topY = Math.Max(34f, ch * 0.09f);
 
             // 2. Center Apple Squircle Rainbow Petal Hero Icon
             if (_heroAppIconBmp != null)
             {
-                float iconSz = 88f;
+                float iconSz = 82f;
                 g.DrawImage(_heroAppIconBmp, new RectangleF(centerX - iconSz * 0.5f, topY, iconSz, iconSz));
                 topY += iconSz + 14f;
             }
 
-            // 3. Title & Fresh Subtitle
-            using (Font titleFont = new Font("Microsoft JhengHei UI", 21f, FontStyle.Bold))
+            // 3. Clean Title & Subtitle
+            using (Font titleFont = new Font("Microsoft JhengHei UI", 22f, FontStyle.Bold))
             using (Font subFont = new Font("Microsoft JhengHei UI", 10.25f, FontStyle.Regular))
             using (SolidBrush titleBrush = new SolidBrush(AppleTheme.TextPrimary))
             using (SolidBrush subBrush = new SolidBrush(AppleTheme.TextSecondary))
             using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
             {
-                g.DrawString("LightView 明暗看圖 & 影音播放", titleFont, titleBrush, new PointF(centerX, topY + 12f), sf);
+                g.DrawString("LightView", titleFont, titleBrush, new PointF(centerX, topY + 12f), sf);
                 topY += 38f;
-                g.DrawString("清新蘋果風格 · 智慧置中桌布 · 影片/音樂/DVD/藍光解碼 · PotPlayer 一鍵關聯", subFont, subBrush, new PointF(centerX, topY + 10f), sf);
-                topY += 38f;
+                g.DrawString("極致清爽 · 看圖調光 · 智慧桌布 · 影音播放 · 錄影後製 MP4 · 網頁長截圖", subFont, subBrush, new PointF(centerX, topY + 10f), sf);
+                topY += 42f;
             }
 
-            // 4. 2x2 Interactive Apple Squircle Feature Cards
-            float cardW = Math.Min(280f, (cw - 80f) * 0.46f);
-            float cardH = 92f;
-            float gapX = 20f;
+            // 4. 3x2 Interactive Apple Squircle Launchpad Cards (Cleanly surfaces all 6 top capabilities on welcome screen!)
+            float cardW = Math.Min(268f, (cw - 120f) / 3f);
+            float cardH = 88f;
+            float gapX = 18f;
             float gapY = 16f;
-            float gridStartX = centerX - cardW - gapX * 0.5f;
-            float gridStartY = topY + 6f;
+            float gridTotalW = cardW * 3f + gapX * 2f;
+            float gridStartX = centerX - gridTotalW * 0.5f;
+            float gridStartY = topY + 4f;
 
             string[] titles = new string[]
             {
-                "開啟照片 / 影片 / 音樂",
-                "開啟相簿或媒體資料夾",
-                "智慧桌布排版 (不擋主體)",
-                "DVD / 藍光播放 (BDMV/ISO)"
+                "開啟照片與影音",
+                "螢幕長截圖中心",
+                "螢幕錄影 & MP4 後製",
+                "智慧桌布排版",
+                "DVD / 藍光播放",
+                "手機 HEIC 轉 JPG"
             };
             string[] descs = new string[]
             {
-                "支援相片、MP4/MKV/MOV 影片與 MP3/FLAC 音樂",
-                "載入整個資料夾，高速縮圖切換與自動連播",
-                "預覽蘋果主畫面圖示與鎖屏時鐘，或擷取影片設桌布",
-                "自動解析藍光主影片 (.m2ts)、DVD (.VOB) 與光碟機"
+                "相片、MP4/MOV 影片與高音質音樂",
+                "區域截圖 & 防廣告網頁自動捲動長圖",
+                "錄影錄音、加片頭字幕直出 H.264 MP4",
+                "蘋果主畫面 / 鎖屏預覽與電腦置中",
+                "自動解析藍光 .m2ts、DVD 與 ISO",
+                "一鍵批次將 iPhone HEIC 轉為高畫質 JPG"
             };
             Color[,] badgeColors = new Color[,]
             {
-                { Color.FromArgb(56, 189, 248), Color.FromArgb(0, 122, 255) },   // Sky Blue
-                { Color.FromArgb(251, 191, 36), Color.FromArgb(245, 158, 11) },  // Warm Amber
-                { Color.FromArgb(52, 211, 153), Color.FromArgb(16, 185, 129) },  // Fresh Mint Green
-                { Color.FromArgb(129, 140, 248), Color.FromArgb(79, 70, 229) }   // Indigo Blu-ray
+                { Color.FromArgb(56, 189, 248), Color.FromArgb(0, 122, 255) },   // Apple Blue
+                { Color.FromArgb(14, 165, 233), Color.FromArgb(2, 132, 199) },   // Sky Cyan
+                { Color.FromArgb(244, 63, 94), Color.FromArgb(225, 29, 72) },    // Apple Rose Red
+                { Color.FromArgb(52, 211, 153), Color.FromArgb(16, 185, 129) },  // Fresh Mint
+                { Color.FromArgb(129, 140, 248), Color.FromArgb(79, 70, 229) },  // Indigo Blu-ray
+                { Color.FromArgb(251, 191, 36), Color.FromArgb(245, 158, 11) }   // Warm Amber
             };
             AppleIconType[] icons = new AppleIconType[]
             {
                 AppleIconType.Photo,
-                AppleIconType.Folder,
-                AppleIconType.iPhone,
-                AppleIconType.Disc
+                AppleIconType.Fullscreen,
+                AppleIconType.Video,
+                AppleIconType.Wallpaper,
+                AppleIconType.Disc,
+                AppleIconType.iPhone
             };
 
-            using (Font cardTitleFont = new Font("Microsoft JhengHei UI", 10.5f, FontStyle.Bold))
-            using (Font cardDescFont = new Font("Microsoft JhengHei UI", 8.5f, FontStyle.Regular))
+            using (Font cardTitleFont = new Font("Microsoft JhengHei UI", 10.25f, FontStyle.Bold))
+            using (Font cardDescFont = new Font("Microsoft JhengHei UI", 8.25f, FontStyle.Regular))
             using (SolidBrush primaryText = new SolidBrush(AppleTheme.TextPrimary))
             using (SolidBrush secondaryText = new SolidBrush(AppleTheme.TextSecondary))
             {
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < 6; i++)
                 {
-                    int row = i / 2;
-                    int col = i % 2;
+                    int row = i / 3;
+                    int col = i % 3;
                     float cx = gridStartX + col * (cardW + gapX);
                     float cy = gridStartY + row * (cardH + gapY);
                     RectangleF cardRect = new RectangleF(cx, cy, cardW, cardH);
@@ -1458,50 +1551,46 @@ namespace LightView
 
                     bool hovered = (_hoveredHomeCard == i);
 
-                    // Soft card shadow
-                    RectangleF shRect = new RectangleF(cx + 1, cy + (hovered ? 5 : 3), cardW - 2, cardH);
+                    RectangleF shRect = new RectangleF(cx + 1, cy + (hovered ? 5 : 2), cardW - 2, cardH);
                     using (GraphicsPath sp = AppleTheme.CreateRoundedRect(shRect, 16f))
-                    using (SolidBrush sb = new SolidBrush(Color.FromArgb(hovered ? 26 : 14, 15, 23, 42)))
+                    using (SolidBrush sb = new SolidBrush(Color.FromArgb(hovered ? 24 : 11, 15, 23, 42)))
                     {
                         g.FillPath(sb, sp);
                     }
 
-                    // Card white body
                     using (GraphicsPath cp = AppleTheme.CreateRoundedRect(cardRect, 16f))
-                    using (SolidBrush cb = new SolidBrush(hovered ? Color.FromArgb(255, 255, 255) : Color.FromArgb(248, 255, 255, 255)))
-                    using (Pen borderPen = new Pen(hovered ? AppleTheme.AccentBlue : Color.FromArgb(215, 226, 232, 240), hovered ? 1.8f : 1.1f))
+                    using (SolidBrush cb = new SolidBrush(hovered ? Color.White : Color.FromArgb(245, 255, 255, 255)))
+                    using (Pen borderPen = new Pen(hovered ? AppleTheme.AccentBlue : Color.FromArgb(215, 226, 232, 240), hovered ? 1.7f : 1.0f))
                     {
                         g.FillPath(cb, cp);
                         g.DrawPath(borderPen, cp);
                     }
 
-                    // Colored Apple Squircle Icon on left of card
-                    RectangleF badgeRect = new RectangleF(cx + 16f, cy + (cardH - 52f) * 0.5f, 52f, 52f);
+                    RectangleF badgeRect = new RectangleF(cx + 14f, cy + (cardH - 46f) * 0.5f, 46f, 46f);
                     AppleTheme.DrawSquircleBadge(g, badgeRect, badgeColors[i, 0], badgeColors[i, 1], icons[i]);
 
-                    // Card text
-                    g.DrawString(titles[i], cardTitleFont, primaryText, new PointF(cx + 80f, cy + 20f));
-                    g.DrawString(descs[i], cardDescFont, secondaryText, new RectangleF(cx + 80f, cy + 44f, cardW - 92f, 38f));
+                    g.DrawString(titles[i], cardTitleFont, primaryText, new PointF(cx + 72f, cy + 18f));
+                    g.DrawString(descs[i], cardDescFont, secondaryText, new RectangleF(cx + 72f, cy + 41f, cardW - 82f, 38f));
                 }
             }
 
-            // 5. Bottom Apple Frosted Glass Dock Hint Bar
-            float dockW = Math.Min(560f, cw - 60f);
-            float dockH = 44f;
-            float dockY = Math.Max(gridStartY + cardH * 2 + gapY + 24f, ch - dockH - 22f);
+            // 5. Minimalist Bottom Hint Pill
+            float dockW = Math.Min(540f, cw - 60f);
+            float dockH = 38f;
+            float dockY = Math.Max(gridStartY + cardH * 2 + gapY + 26f, ch - dockH - 24f);
             if (dockY + dockH < ch - 6)
             {
                 RectangleF dockRect = new RectangleF(centerX - dockW * 0.5f, dockY, dockW, dockH);
-                using (GraphicsPath dp = AppleTheme.CreateRoundedRect(dockRect, 22f))
-                using (SolidBrush db = new SolidBrush(Color.FromArgb(210, 255, 255, 255)))
-                using (Pen dPen = new Pen(Color.FromArgb(190, 226, 232, 240), 1.2f))
-                using (Font dockFont = new Font("Microsoft JhengHei UI", 8.75f))
+                using (GraphicsPath dp = AppleTheme.CreateRoundedRect(dockRect, 19f))
+                using (SolidBrush db = new SolidBrush(Color.FromArgb(200, 255, 255, 255)))
+                using (Pen dPen = new Pen(Color.FromArgb(185, 226, 232, 240), 1f))
+                using (Font dockFont = new Font("Microsoft JhengHei UI", 8.5f))
                 using (SolidBrush dockText = new SolidBrush(AppleTheme.TextSecondary))
                 using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
                 {
                     g.FillPath(db, dp);
                     g.DrawPath(dPen, dp);
-                    g.DrawString("支援拖放照片/影片/音樂/光碟資料夾 · JPG / PNG / HEIC / MP4 / MKV / MOV / MP3 / FLAC / DVD / 藍光", dockFont, dockText, dockRect, sf);
+                    g.DrawString("直接拖放照片、影片、音樂或光碟資料夾到視窗內即可秒開  ·  按 Tab 展開縮圖  ·  按 I 展開調光", dockFont, dockText, dockRect, sf);
                 }
             }
         }
@@ -2059,19 +2148,20 @@ namespace LightView
             if (_btnToggleRightPanel != null)
             {
                 _btnToggleRightPanel.IsPrimary = visible;
+                _btnToggleRightPanel.IsBorderless = !visible;
                 if (visible)
                 {
-                    _btnToggleRightPanel.Text = "收合調光 (I)";
+                    _btnToggleRightPanel.Text = "調光";
                     _btnToggleRightPanel.BaseColor = AppleTheme.AccentBlue;
                     _btnToggleRightPanel.HoverColor = AppleTheme.AccentBlueHover;
                     _btnToggleRightPanel.IconColor = Color.White;
                 }
                 else
                 {
-                    _btnToggleRightPanel.Text = "調光面板 (I)";
-                    _btnToggleRightPanel.BaseColor = AppleTheme.BgPill;
-                    _btnToggleRightPanel.HoverColor = AppleTheme.BgPillHover;
-                    _btnToggleRightPanel.IconColor = AppleTheme.AccentBlue;
+                    _btnToggleRightPanel.Text = "調光";
+                    _btnToggleRightPanel.BaseColor = Color.Transparent;
+                    _btnToggleRightPanel.HoverColor = AppleTheme.BgPill;
+                    _btnToggleRightPanel.IconColor = AppleTheme.AccentOrange;
                 }
                 _btnToggleRightPanel.Invalidate();
             }
@@ -2136,15 +2226,17 @@ namespace LightView
             {
                 if (_currentAdjustedBitmap == null)
                 {
-                    // Check clicks on the 4 Fresh Apple Home Screen cards
-                    for (int i = 0; i < 4; i++)
+                    // Check clicks on the 6 Fresh Apple Launchpad Home Screen cards
+                    for (int i = 0; i < 6; i++)
                     {
                         if (_homeCardRects[i].Contains(e.Location))
                         {
                             if (i == 0) OpenFilesDialog();
-                            else if (i == 1) OpenFolderDialog();
-                            else if (i == 2) OpenWallpaperStudio();
-                            else if (i == 3) OpenDiscDialog();
+                            else if (i == 1) OpenScreenshotCenterDialog();
+                            else if (i == 2) OpenScreenStudioDialog();
+                            else if (i == 3) OpenWallpaperStudio();
+                            else if (i == 4) OpenDiscDialog();
+                            else if (i == 5) ConvertHeicToJpgAction();
                             return;
                         }
                     }
@@ -2163,7 +2255,7 @@ namespace LightView
             if (_currentAdjustedBitmap == null)
             {
                 int newHover = -1;
-                for (int i = 0; i < 4; i++)
+                for (int i = 0; i < 6; i++)
                 {
                     if (_homeCardRects[i].Contains(e.Location))
                     {
