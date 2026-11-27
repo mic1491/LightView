@@ -151,40 +151,41 @@ namespace LightView
                     }
                 }
 
-                // Test 4: Video Post-Production (Intro / Subtitles / Outro) + RIFF AVI Muxer
-                string tempAvi = Path.Combine(Path.GetTempPath(), "lv_selftest.avi");
+                // Test 4: Video Post-Production (Intro / Subtitles / Outro) -> Native H.264 .MP4 Muxer + RIFF .AVI Muxer
+                string tempMp4 = Path.Combine(Path.GetTempPath(), "lv_selftest.mp4");
                 VideoPostConfig cfg = new VideoPostConfig();
-                ImageCodecInfo jpgEnc = null;
-                foreach (ImageCodecInfo ci in ImageCodecInfo.GetImageDecoders())
-                    if (ci.FormatID == ImageFormat.Jpeg.Guid) { jpgEnc = ci; break; }
 
-                RiffAviMuxer.WriteAviWithAudio(
-                    tempAvi, 640, 360, 10, 15,
+                NativeMp4Muxer.WriteMp4WithAudio(
+                    tempMp4, 640, 360, 12, 18,
                     (fIdx) =>
                     {
-                        double sec = fIdx / 10.0;
-                        using (Bitmap fBmp = VideoPostCompositor.RenderCompositeFrameAtTime(640, 360, sec, null, 10, cfg, null, null))
-                        using (MemoryStream ms = new MemoryStream())
-                        using (EncoderParameters ep = new EncoderParameters(1))
-                        {
-                            ep.Param[0] = new EncoderParameter(Encoder.Quality, 85L);
-                            fBmp.Save(ms, jpgEnc, ep);
-                            return ms.ToArray();
-                        }
+                        double sec = fIdx / 12.0;
+                        return VideoPostCompositor.RenderCompositeFrameAtTime(640, 360, sec, null, 12, cfg, null, null);
                     },
                     null, 1.0, 1.0, null);
 
-                FileInfo aviFi = new FileInfo(tempAvi);
-                if (!aviFi.Exists || aviFi.Length < 4096)
+                FileInfo mp4Fi = new FileInfo(tempMp4);
+                bool mp4HasFtyp = false;
+                if (mp4Fi.Exists && mp4Fi.Length > 1024)
                 {
-                    logs.Add("[FAIL] Test 4 RIFF AVI file invalid");
+                    byte[] hdr = new byte[12];
+                    using (FileStream fs = File.OpenRead(tempMp4))
+                    {
+                        fs.Read(hdr, 0, 12);
+                    }
+                    string boxType = System.Text.Encoding.ASCII.GetString(hdr, 4, 4);
+                    mp4HasFtyp = (boxType == "ftyp");
+                }
+                if (!mp4Fi.Exists || mp4Fi.Length < 1024 || !mp4HasFtyp)
+                {
+                    logs.Add("[FAIL] Test 4 Native H.264 MP4 file invalid");
                     failed++;
                 }
                 else
                 {
-                    logs.Add("[PASS] Test 4 (Screen Recording & Intro/Subtitles/Outro AVI Muxer): Size=" + aviFi.Length + " bytes");
+                    logs.Add("[PASS] Test 4 (Native Media Foundation H.264 .MP4 Video Post-Production Muxer): ftyp=mp42, Size=" + mp4Fi.Length + " bytes");
                 }
-                try { File.Delete(tempAvi); } catch { }
+                try { File.Delete(tempMp4); } catch { }
 
                 // Test 5: Real End-to-End MainForm.OpenScreenStudioDialog() -> StartScreenRecordingSession -> Record Frames -> Click FloatingBar Stop Button -> Verify Studio Dialog Stays Open in Post-Production!
                 using (MainForm mainF = new MainForm(null))

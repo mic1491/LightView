@@ -144,7 +144,7 @@ namespace LightView
         }
 
         // Extracts raw PCM bytes and format header from a standard WAV file recorded by WaveAudioRecorder
-        private static bool ParseWavFile(string wavPath, out ushort channels, out uint sampleRate, out ushort bitsPerSample, out byte[] pcmData)
+        public static bool ParseWavFile(string wavPath, out ushort channels, out uint sampleRate, out ushort bitsPerSample, out byte[] pcmData)
         {
             channels = 1;
             sampleRate = 44100;
@@ -1265,7 +1265,7 @@ namespace LightView
             // Section 5: Export Post-Produced Video
             AppleButton btnExportVideo = new AppleButton
             {
-                Text = "💾 開始合成並儲存後製影片 (含片頭/字幕/片尾/音軌)…",
+                Text = "💾 合成並匯出 MP4 影片 (H.264 全平台/手機/LINE 相容)…",
                 IconType = AppleIconType.ExportShare,
                 Location = new Point(16, y),
                 Size = new Size(396, 42),
@@ -1594,54 +1594,84 @@ namespace LightView
 
             using (SaveFileDialog sfd = new SaveFileDialog())
             {
-                sfd.Title = "儲存後製完成的影片 (含開場片頭 / 字幕 / 閉幕片尾 / 音訊)";
+                sfd.Title = "儲存後製完成的 MP4 影片 (含開場片頭 / 字幕 / 閉幕片尾 / 音訊)";
                 sfd.InitialDirectory = Environment.GetFolderPath(Environment.SpecialFolder.MyVideos);
-                sfd.FileName = "LightView_後製影片_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".avi";
-                sfd.Filter = "高清影音檔案 (*.avi - 內建免外掛直出)|*.avi";
+                sfd.FileName = "LightView_後製影片_" + DateTime.Now.ToString("yyyyMMdd_HHmmss") + ".mp4";
+                sfd.Filter = "MP4 高清全平台通用影片 (*.mp4 - H.264/AAC 手機/LINE/網頁皆可播)|*.mp4|AVI 無損影音檔 (*.avi - M-JPEG/PCM)|*.avi";
+                sfd.FilterIndex = 1;
 
                 if (sfd.ShowDialog(this) == DialogResult.OK)
                 {
                     string outPath = sfd.FileName;
+                    bool wantMp4 = !outPath.EndsWith(".avi", StringComparison.OrdinalIgnoreCase);
+
                     double totalSec = VideoPostCompositor.GetTotalDuration(_capturedFrameFiles, _recordFps, _config);
                     int totalFrames = Math.Max(1, (int)Math.Round(totalSec * _recordFps));
                     double introSec = _config.EnableIntro ? _config.IntroDurationSec : 0.0;
                     double outroSec = _config.EnableOutro ? _config.OutroDurationSec : 0.0;
 
-                    ImageCodecInfo jpgEnc = null;
-                    foreach (ImageCodecInfo ci in ImageCodecInfo.GetImageDecoders())
-                        if (ci.FormatID == ImageFormat.Jpeg.Guid) { jpgEnc = ci; break; }
-
                     Cursor old = this.Cursor;
                     this.Cursor = Cursors.WaitCursor;
                     try
                     {
-                        RiffAviMuxer.WriteAviWithAudio(
-                            outPath,
-                            _recordWidth,
-                            _recordHeight,
-                            _recordFps,
-                            totalFrames,
-                            (frameIndex) =>
-                            {
-                                double tSec = (double)frameIndex / _recordFps;
-                                using (Bitmap frameBmp = VideoPostCompositor.RenderCompositeFrameAtTime(
-                                    _recordWidth, _recordHeight, tSec, _capturedFrameFiles, _recordFps, _config, _firstFrameCache, _lastFrameCache))
-                                using (MemoryStream ms = new MemoryStream())
-                                using (EncoderParameters ep = new EncoderParameters(1))
+                        if (wantMp4)
+                        {
+                            // Primary path: Windows Native Media Foundation H.264 + AAC .MP4 hardware/system encoder
+                            NativeMp4Muxer.WriteMp4WithAudio(
+                                outPath,
+                                _recordWidth,
+                                _recordHeight,
+                                _recordFps,
+                                totalFrames,
+                                (frameIndex) =>
                                 {
-                                    ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
-                                    frameBmp.Save(ms, jpgEnc, ep);
-                                    return ms.ToArray();
-                                }
-                            },
-                            File.Exists(_recordedWavPath) ? _recordedWavPath : null,
-                            introSec,
-                            outroSec,
-                            (curF, maxF) =>
-                            {
-                                this.Text = string.Format("🎬 正在合成後製影片… ({0}% - 第 {1}/{2} 影格)", (curF * 100) / maxF, curF, maxF);
-                                Application.DoEvents();
-                            });
+                                    double tSec = (double)frameIndex / _recordFps;
+                                    return VideoPostCompositor.RenderCompositeFrameAtTime(
+                                        _recordWidth, _recordHeight, tSec, _capturedFrameFiles, _recordFps, _config, _firstFrameCache, _lastFrameCache);
+                                },
+                                File.Exists(_recordedWavPath) ? _recordedWavPath : null,
+                                introSec,
+                                outroSec,
+                                (curF, maxF) =>
+                                {
+                                    this.Text = string.Format("🎬 正在合成 H.264 MP4 後製影片… ({0}% - 第 {1}/{2} 影格)", (curF * 100) / maxF, curF, maxF);
+                                    Application.DoEvents();
+                                });
+                        }
+                        else
+                        {
+                            ImageCodecInfo jpgEnc = null;
+                            foreach (ImageCodecInfo ci in ImageCodecInfo.GetImageDecoders())
+                                if (ci.FormatID == ImageFormat.Jpeg.Guid) { jpgEnc = ci; break; }
+
+                            RiffAviMuxer.WriteAviWithAudio(
+                                outPath,
+                                _recordWidth,
+                                _recordHeight,
+                                _recordFps,
+                                totalFrames,
+                                (frameIndex) =>
+                                {
+                                    double tSec = (double)frameIndex / _recordFps;
+                                    using (Bitmap frameBmp = VideoPostCompositor.RenderCompositeFrameAtTime(
+                                        _recordWidth, _recordHeight, tSec, _capturedFrameFiles, _recordFps, _config, _firstFrameCache, _lastFrameCache))
+                                    using (MemoryStream ms = new MemoryStream())
+                                    using (EncoderParameters ep = new EncoderParameters(1))
+                                    {
+                                        ep.Param[0] = new EncoderParameter(System.Drawing.Imaging.Encoder.Quality, 88L);
+                                        frameBmp.Save(ms, jpgEnc, ep);
+                                        return ms.ToArray();
+                                    }
+                                },
+                                File.Exists(_recordedWavPath) ? _recordedWavPath : null,
+                                introSec,
+                                outroSec,
+                                (curF, maxF) =>
+                                {
+                                    this.Text = string.Format("🎬 正在合成後製影片… ({0}% - 第 {1}/{2} 影格)", (curF * 100) / maxF, curF, maxF);
+                                    Application.DoEvents();
+                                });
+                        }
 
                         ExportedVideoPath = outPath;
                         this.DialogResult = DialogResult.OK;
