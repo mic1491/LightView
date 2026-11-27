@@ -104,22 +104,27 @@ namespace LightView
                     miToggleRight.Invoke(form, null);
                     bool closedRightAgain = !rightPanel.Visible;
 
-                    // Also test dynamic customizable toolbar pinning (pin "heic" and "disc" onto top bar, verify button count increases by 2, then restore)
-                    int origBtnCount = btnCount;
+                    // Test dynamic customizable toolbar pinning independently of user's saved toolbar_v2.cfg:
+                    // First set 4 baseline pinned tools -> count, then add 2 more ("heic", "disc") -> verify visible buttons increase by 2!
+                    form.ApplyPinnedTools(new List<string> { "tone", "wallpaper", "screenshot", "record" }, false);
+                    Application.DoEvents();
+                    int baseBtnCount = 0;
+                    foreach (Control c in topBar.Controls) if (c is AppleButton && c.Visible) baseBtnCount++;
+
                     form.ApplyPinnedTools(new List<string> { "tone", "wallpaper", "screenshot", "record", "heic", "disc" }, false);
                     Application.DoEvents();
                     int afterPinBtnCount = 0;
                     foreach (Control c in topBar.Controls) if (c is AppleButton && c.Visible) afterPinBtnCount++;
 
-                    if (!cleanDefaultPanels || !openedRight || !closedRightAgain || afterPinBtnCount != origBtnCount + 2)
+                    if (!cleanDefaultPanels || !openedRight || !closedRightAgain || afterPinBtnCount != baseBtnCount + 2)
                     {
-                        logs.Add(string.Format("[FAIL] Test 1 Clean Single-Row & Customizable Toolbar check failed: TopH={0}, OrigBtns={1}, AfterPinBtns={2}", topBar.Height, origBtnCount, afterPinBtnCount));
+                        logs.Add(string.Format("[FAIL] Test 1 Clean Single-Row & Customizable Toolbar check failed: TopH={0}, BaseBtns={1}, AfterPinBtns={2}", topBar.Height, baseBtnCount, afterPinBtnCount));
                         failed++;
                     }
                     else
                     {
-                        logs.Add(string.Format("[PASS] Test 1 (v2.1 Customizable Single-Row macOS Toolbar & Drawers Audit): Height={0}px, DefaultBtns={1}, CustomPinnedBtns={2}, Overlaps=0, CleanWelcomePanels=True",
-                            topBar.Height, origBtnCount, afterPinBtnCount));
+                        logs.Add(string.Format("[PASS] Test 1 (v2.2 Customizable Single-Row macOS Toolbar & Drawers Audit): Height={0}px, BaseBtns={1}, CustomPinnedBtns={2}, Overlaps=0, CleanWelcomePanels=True",
+                            topBar.Height, baseBtnCount, afterPinBtnCount));
                     }
                     form.Close();
                 }
@@ -356,6 +361,46 @@ namespace LightView
 
                     foreach (Bitmap vp in capturedViewports) vp.Dispose();
                 }
+
+                // Test 7: Classic Windows Photo Viewer Style Multi-Layout Photo Print Studio (Full, 1/2, 4-grid, 9-grid, 35-grid contact sheet)
+                string tempPrintImg = Path.Combine(Path.GetTempPath(), "lv_print_test.jpg");
+                using (Bitmap samplePhoto = new Bitmap(400, 300, PixelFormat.Format24bppRgb))
+                {
+                    using (Graphics gs = Graphics.FromImage(samplePhoto))
+                    {
+                        gs.Clear(Color.CornflowerBlue);
+                        gs.FillEllipse(Brushes.Gold, 120, 70, 160, 160);
+                    }
+                    ImageProcessor.SaveJpg(samplePhoto, tempPrintImg, 90);
+                }
+                List<PhotoItem> printItems = new List<PhotoItem> { new PhotoItem(tempPrintImg), new PhotoItem(tempPrintImg), new PhotoItem(tempPrintImg), new PhotoItem(tempPrintImg) };
+                using (PhotoPrintDialog printDlg = new PhotoPrintDialog(printItems))
+                using (Bitmap pageRenderTest = new Bitmap(800, 1130, PixelFormat.Format24bppRgb))
+                using (Graphics gp = Graphics.FromImage(pageRenderTest))
+                {
+                    gp.Clear(Color.White);
+                    // Switch to 4-grid (index 2) and render page 0
+                    FieldInfo fiLb = typeof(PhotoPrintDialog).GetField("_lbLayouts", BindingFlags.NonPublic | BindingFlags.Instance);
+                    ListBox lb = (ListBox)fiLb.GetValue(printDlg);
+                    lb.SelectedIndex = 2; // 4-grid (2x2)
+                    printDlg.RenderPrintPageToGraphics(gp, new RectangleF(40, 40, 720, 1050), 0, true);
+                    // Verify pixels were actually drawn in all 4 quadrants (top-left, top-right, bottom-left, bottom-right)
+                    Color c1 = pageRenderTest.GetPixel(220, 300);
+                    Color c2 = pageRenderTest.GetPixel(580, 300);
+                    Color c3 = pageRenderTest.GetPixel(220, 820);
+                    Color c4 = pageRenderTest.GetPixel(580, 820);
+                    bool all4Drawn = (c1.ToArgb() != Color.White.ToArgb() && c2.ToArgb() != Color.White.ToArgb() && c3.ToArgb() != Color.White.ToArgb() && c4.ToArgb() != Color.White.ToArgb());
+                    if (!all4Drawn || lb.Items.Count < 7)
+                    {
+                        logs.Add("[FAIL] Test 7 Multi-Layout Photo Print Studio render failed");
+                        failed++;
+                    }
+                    else
+                    {
+                        logs.Add("[PASS] Test 7 (Classic Multi-Layout Photo Print Studio — 7 Layouts: Full, 1/2, 4-Grid, 6-Grid, 9-Grid, 20/35-Contact Sheet): All 4 quadrants rendered cleanly!");
+                    }
+                }
+                try { File.Delete(tempPrintImg); } catch { }
             }
             catch (Exception ex)
             {
@@ -363,7 +408,7 @@ namespace LightView
                 failed++;
             }
 
-            logs.Add(failed == 0 ? "=== ALL 6 AUTOMATED VERIFICATION TESTS PASSED ===" : "=== TESTS FAILED: " + failed + " ===");
+            logs.Add(failed == 0 ? "=== ALL 7 AUTOMATED VERIFICATION TESTS PASSED ===" : "=== TESTS FAILED: " + failed + " ===");
             try
             {
                 string reportPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "test_report.txt");

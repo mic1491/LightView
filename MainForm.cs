@@ -162,7 +162,7 @@ namespace LightView
             reg(new ToolbarToolDef { Id = "heic", ShortLabel = "HEIC轉JPG", MenuLabel = "📱  手機 iPhone HEIC 批次轉 JPG   (Ctrl+H)", Tooltip = "一鍵將手機 iPhone HEIC / HEIF 照片批次轉為 JPG (Ctrl+H)", IconType = AppleIconType.iPhone, IconColor = AppleTheme.AccentOrange, ButtonWidth = 106, ExecuteAction = () => ConvertHeicToJpgAction() });
             reg(new ToolbarToolDef { Id = "pdf", ShortLabel = "轉PDF", MenuLabel = "📄  照片批次轉 PDF 檔案   (Ctrl+Shift+P)", Tooltip = "將照片批次轉成 PDF (Ctrl+Shift+P)", IconType = AppleIconType.PdfDoc, IconColor = AppleTheme.AccentPink, ButtonWidth = 82, ExecuteAction = () => OpenPdfDialog() });
             reg(new ToolbarToolDef { Id = "autoexp", ShortLabel = "自動曝光", MenuLabel = "🪄  自動最佳化曝光   (A)", Tooltip = "一鍵自動最佳化曝光與陰影 (A)", IconType = AppleIconType.Sparkles, IconColor = AppleTheme.AccentOrange, ButtonWidth = 96, ExecuteAction = () => RunAutoExposure() });
-            reg(new ToolbarToolDef { Id = "print", ShortLabel = "列印", MenuLabel = "🖨️  列印目前照片   (Ctrl+P)", Tooltip = "列印目前照片 (Ctrl+P)", IconType = AppleIconType.Printer, IconColor = AppleTheme.TextPrimary, ButtonWidth = 72, ExecuteAction = () => PrintCurrentPhoto() });
+            reg(new ToolbarToolDef { Id = "print", ShortLabel = "相片列印", MenuLabel = "🖨️  經典多版面相片列印 (全頁/半頁/4格/9格/35格縮圖)   (Ctrl+P)", Tooltip = "經典多版面相片列印（全頁、1/2半頁、4格、6格、9格、20/35格縮圖，Ctrl+P）", IconType = AppleIconType.Printer, IconColor = AppleTheme.TextPrimary, ButtonWidth = 94, ExecuteAction = () => PrintCurrentPhoto() });
             reg(new ToolbarToolDef { Id = "assoc", ShortLabel = "檔案關聯", MenuLabel = "🔗  PotPlayer 風格一鍵檔案關聯設定…", Tooltip = "PotPlayer 風格一鍵設定圖片、影片、音樂、DVD/藍光檔案關聯", IconType = AppleIconType.LinkAssoc, IconColor = AppleTheme.AccentBlue, ButtonWidth = 96, ExecuteAction = () => RegisterAsDefaultViewer() });
 
             _pinnedToolIds = ToolbarConfigManager.LoadPinnedToolIds(_allToolDefs);
@@ -2386,24 +2386,40 @@ namespace LightView
 
         private void PrintCurrentPhoto()
         {
-            if (_currentAdjustedBitmap == null) return;
-            using (PrintDocument pd = new PrintDocument())
+            if (_photos.Count == 0)
             {
-                pd.PrintPage += (s, e) =>
+                OpenFilesDialog();
+                if (_photos.Count == 0) return;
+            }
+
+            // Collect selected non-media photos; if only 1 photo is selected (or none), include either the selected photo or all album photos cleanly
+            List<PhotoItem> selectedPhotos = new List<PhotoItem>();
+            foreach (PhotoItem p in _photos)
+            {
+                if (p.Selected && !p.IsMedia)
+                    selectedPhotos.Add(p);
+            }
+            if (selectedPhotos.Count == 0 && _currentIndex >= 0 && _currentIndex < _photos.Count && !_photos[_currentIndex].IsMedia)
+            {
+                selectedPhotos.Add(_photos[_currentIndex]);
+            }
+            if (selectedPhotos.Count == 0)
+            {
+                foreach (PhotoItem p in _photos)
+                    if (!p.IsMedia) selectedPhotos.Add(p);
+            }
+
+            if (selectedPhotos.Count == 0)
+            {
+                MessageBox.Show(this, "目前載入的檔案為影片或音樂，請先開啟圖片照片再進行相片列印！", "LightView 相片列印", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using (PhotoPrintDialog dlg = new PhotoPrintDialog(selectedPhotos))
+            {
+                if (dlg.ShowDialog(this) == DialogResult.OK && dlg.DidPrint)
                 {
-                    Rectangle m = e.MarginBounds;
-                    float sc = Math.Min((float)m.Width / _currentAdjustedBitmap.Width, (float)m.Height / _currentAdjustedBitmap.Height);
-                    float w = _currentAdjustedBitmap.Width * sc;
-                    float h = _currentAdjustedBitmap.Height * sc;
-                    e.Graphics.DrawImage(_currentAdjustedBitmap, m.X + (m.Width - w) * 0.5f, m.Y + (m.Height - h) * 0.5f, w, h);
-                };
-                using (PrintDialog dlg = new PrintDialog { Document = pd })
-                {
-                    if (dlg.ShowDialog(this) == DialogResult.OK)
-                    {
-                        pd.Print();
-                        ShowToast("已送出列印工作");
-                    }
+                    ShowToast("🖨️ 已送出多版面相片列印工作！");
                 }
             }
         }
