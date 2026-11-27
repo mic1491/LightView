@@ -256,13 +256,13 @@ namespace LightView
                     mainF.Close();
                 }
 
-                // Test 6: High-Precision Scrolling Long-Screenshot Stitcher (with Sticky Header + Sticky Footer + Multi-Frame Exact Overlap Verification)
-                int pageW = 600;
+                // Test 6: High-Precision Scrolling Long-Screenshot Stitcher (with Sticky Header + Partial-Width Floating Bottom Banner Ad + Mid-Viewport Clean Splicing!)
+                int pageW = 640;
                 int fullPageH = 1400;
-                int viewH = 400;
-                int stickyHeaderH = 44;
-                int stickyFooterH = 36;
-                int[] scrollOffsets = new int[] { 0, 165, 340, 512, 680 };
+                int viewH = 420;
+                int stickyHeaderH = 42;
+                int floatingAdH = 66;
+                int[] scrollOffsets = new int[] { 0, 155, 310, 475, 640 };
 
                 using (Bitmap masterWebPage = new Bitmap(pageW, fullPageH, PixelFormat.Format24bppRgb))
                 {
@@ -277,15 +277,14 @@ namespace LightView
                             for (int rowY = 50; rowY < fullPageH - 60; rowY += 75)
                             {
                                 idx++;
-                                gm.FillRectangle(Brushes.White, 30, rowY, pageW - 60, 58);
-                                gm.DrawRectangle(pCard, 30, rowY, pageW - 60, 58);
-                                // Give each article section distinct visual thumbnail block + varied headline length like a real webpage
+                                gm.FillRectangle(Brushes.White, 24, rowY, pageW - 48, 58);
+                                gm.DrawRectangle(pCard, 24, rowY, pageW - 48, 58);
                                 Color thumbCol = Color.FromArgb(40 + (idx * 37) % 180, 70 + (idx * 61) % 160, 110 + (idx * 89) % 130);
                                 using (SolidBrush sb = new SolidBrush(thumbCol))
                                 {
-                                    gm.FillRectangle(sb, 42 + (idx % 3) * 18, rowY + 10, 64 + (idx * 23) % 90, 38);
+                                    gm.FillRectangle(sb, 36 + (idx % 3) * 18, rowY + 10, 64 + (idx * 23) % 90, 38);
                                 }
-                                gm.DrawString("Web Article Section #" + rowY + " — " + new string('★', 1 + (idx % 7)), fTitle, bText, 145 + (idx % 4) * 15, rowY + 16);
+                                gm.DrawString("News Article #" + rowY + " — " + new string('★', 1 + (idx % 7)), fTitle, bText, 145 + (idx % 4) * 15, rowY + 16);
                             }
                         }
                     }
@@ -298,33 +297,43 @@ namespace LightView
                         {
                             // Draw scrolled webpage content
                             gv.DrawImage(masterWebPage, new Rectangle(0, 0, pageW, viewH), new Rectangle(0, scrollY, pageW, viewH), GraphicsUnit.Pixel);
-                            // Draw fixed Sticky Header (top 44px) and Sticky Footer (bottom 36px) on every viewport frame!
+                            // Draw fixed Sticky Header (top 42px)
                             gv.FillRectangle(Brushes.DarkSlateBlue, 0, 0, pageW, stickyHeaderH);
                             gv.DrawString("FIXED STICKY NAVBAR", SystemFonts.DefaultFont, Brushes.White, 20, 14);
-                            gv.FillRectangle(Brushes.DimGray, 0, viewH - stickyFooterH, pageW, stickyFooterH);
-                            gv.DrawString("FIXED STICKY FOOTER", SystemFonts.DefaultFont, Brushes.White, 20, viewH - 24);
+                            // Draw PARTIAL-WIDTH Floating Bottom Banner Ad (just like Yahoo News "Once Human" banner covering x=120..560, bottom 66px!)
+                            gv.FillRectangle(Brushes.Crimson, 120, viewH - floatingAdH, 440, floatingAdH);
+                            gv.DrawString("FLOATING BOTTOM BANNER AD 18+ CLICK HERE", new Font("Arial", 11f, FontStyle.Bold), Brushes.Yellow, 140, viewH - floatingAdH + 22);
                         }
                         capturedViewports.Add(vp);
                     }
 
-                    // Verify shift detection accuracy between frame 0 (scroll=0) and frame 1 (scroll=165) -> exact shift should be 165px!
+                    // Verify shift detection accuracy between frame 0 (scroll=0) and frame 1 (scroll=155) -> exact shift should be 155px!
                     int stTop, stBot;
                     int detectedShift1 = ScrollingStitchEngine.EstimateScrollShiftAndStickyBounds(capturedViewports[0], capturedViewports[1], out stTop, out stBot);
 
                     using (Bitmap stitched = ScrollingStitchEngine.StitchFramesVertically(capturedViewports))
                     {
-                        int expectedTotalH = viewH + scrollOffsets[scrollOffsets.Length - 1]; // 400 + 680 = 1080px
+                        int expectedTotalH = viewH + scrollOffsets[scrollOffsets.Length - 1]; // 420 + 640 = 1060px
                         int heightError = Math.Abs(stitched.Height - expectedTotalH);
-                        if (Math.Abs(detectedShift1 - 165) > 2 || heightError > 8)
+
+                        // CRITICAL CHECK: Verify there is ZERO repeated Crimson Floating Ad in the middle of the stitched article (y = 200..850)!
+                        int crimsonAdPixelsInMiddle = 0;
+                        for (int y = 200; y < stitched.Height - floatingAdH - 20; y += 2)
                         {
-                            logs.Add(string.Format("[FAIL] Test 6 Long-Screenshot Stitcher mismatch: detectedShift={0} (expected 165), stitchedH={1} (expected {2}), stickyTop={3}, stickyBot={4}",
-                                detectedShift1, stitched.Height, expectedTotalH, stTop, stBot));
+                            Color c = stitched.GetPixel(300, y);
+                            if (c.R > 200 && c.G < 40 && c.B < 75) crimsonAdPixelsInMiddle++;
+                        }
+
+                        if (Math.Abs(detectedShift1 - 155) > 2 || heightError > 8 || crimsonAdPixelsInMiddle > 0)
+                        {
+                            logs.Add(string.Format("[FAIL] Test 6 Floating-Ad Long-Screenshot Stitcher: detectedShift={0} (exp 155), stitchedH={1} (exp {2}), stickyTop={3}, stickyBot={4}, middleAdPixels={5}",
+                                detectedShift1, stitched.Height, expectedTotalH, stTop, stBot, crimsonAdPixelsInMiddle));
                             failed++;
                         }
                         else
                         {
-                            logs.Add(string.Format("[PASS] Test 6 (High-Precision Web Long-Screenshot Stitcher with Sticky Header/Footer Removal): Shift=165px (Detected={0}px), StitchedHeight={1}px (Expected={2}px), StickyTop={3}px, StickyBot={4}px",
-                                detectedShift1, stitched.Height, expectedTotalH, stTop, stBot));
+                            logs.Add(string.Format("[PASS] Test 6 (News-Portal Floating-Ad-Proof Long-Screenshot Stitcher): Shift=155px (Detected={0}px), StitchedH={1}px (Exp={2}px), StickyBotDetected={3}px, MiddleAdArtifacts=0!",
+                                detectedShift1, stitched.Height, expectedTotalH, stBot));
                         }
                     }
 

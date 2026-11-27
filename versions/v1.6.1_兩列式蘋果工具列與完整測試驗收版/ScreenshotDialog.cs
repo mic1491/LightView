@@ -303,8 +303,8 @@ namespace LightView
 
                 // Adaptive wheel step: aim to scroll ~42% of the selected region height per step so >= 50% overlaps!
                 // 1 wheel notch (-120) typically scrolls ~100-120px in modern browsers.
-                int desiredScrollPx = Math.Max(140, (int)(targetRegion.Height * 0.42));
-                int wheelNotches = Math.Max(1, Math.Min(4, (int)Math.Round(desiredScrollPx / 115.0)));
+                int desiredScrollPx = Math.Max(140, (int)(targetRegion.Height * 0.40));
+                int wheelNotches = Math.Max(1, Math.Min(4, (int)Math.Round(desiredScrollPx / 110.0)));
 
                 int noMoveStreak = 0;
                 int maxScrollSteps = Math.Max(maxPages * 2, 24);
@@ -322,7 +322,6 @@ namespace LightView
                     }
 
                     // Wait for browser CSS/JS smooth-scrolling animation to completely stop!
-                    // We poll every 90ms and stop as soon as two consecutive captures have near-zero difference.
                     Bitmap settledBmp = WaitAndCaptureSettledFrame(targetRegion, bar);
                     if (bar.StopClicked)
                     {
@@ -346,10 +345,11 @@ namespace LightView
                         frames.Add(settledBmp);
                         bar.UpdateCount(frames.Count);
 
-                        // Dynamically adjust wheelNotches if the browser scrolled too far (> 72% of height) or too little (< 18% of height)
-                        if (shift > targetRegion.Height * 0.72 && wheelNotches > 1)
+                        // Dynamically adjust wheelNotches so each step stays within the sweet spot (20% ~ 55% of viewport height)
+                        // Keeping shift <= 55% guarantees the middle-upper clean zone (free of bottom floating ads!) always reveals 100% of new content!
+                        if (shift > targetRegion.Height * 0.52 && wheelNotches > 1)
                             wheelNotches--;
-                        else if (shift < targetRegion.Height * 0.18 && wheelNotches < 5)
+                        else if (shift < targetRegion.Height * 0.20 && wheelNotches < 5)
                             wheelNotches++;
                     }
                 }
@@ -416,7 +416,8 @@ namespace LightView
             }
         }
 
-        // High-precision multi-band horizontal edge/texture template matcher with automatic Sticky Header & Sticky Footer exclusion!
+        // High-precision multi-column, sticky-ad-immune shift estimator & bottom/top sticky detector!
+        // Works reliably even on news portals with partial-width floating bottom banner ads, animated sidebar videos, and sticky navbars!
         public static int EstimateScrollShiftAndStickyBounds(Bitmap prev, Bitmap curr, out int stickyTopRows, out int stickyBottomRows)
         {
             stickyTopRows = 0;
@@ -438,259 +439,193 @@ namespace LightView
                 Marshal.Copy(dPrev.Scan0, bPrev, 0, bPrev.Length);
                 Marshal.Copy(dCurr.Scan0, bCurr, 0, bCurr.Length);
 
-                // Ignore left 8% and right 12% (to exclude scrollbars and window borders)
-                int x0 = Math.Max(2, (int)(w * 0.08));
-                int x1 = Math.Min(w - 2, (int)(w * 0.88));
-                if (x1 <= x0 + 8) { x0 = 0; x1 = w; }
+                // Exclude outer 5% margins (scrollbars / window edges)
+                int x0 = Math.Max(2, (int)(w * 0.05));
+                int x1 = Math.Min(w - 2, (int)(w * 0.92));
+                if (x1 <= x0 + 12) { x0 = 0; x1 = w; }
 
-                // 1. Precompute per-row horizontal texture/detail energy in 'prev' and 1-to-1 row difference between 'prev' and 'curr'
-                int[] rowEnergyPrev = new int[h];
-                int[] rowSameDiff = new int[h];
+                // 1. Build a 2D cell map (horizontally divided into 24 columns, vertically every row) to detect
+                //    BOTH full-width sticky headers/footers AND partial-width floating ads / sidebars!
+                //    CRITICAL: A floating ad banner often has solid colored top/bottom padding bands (zero horizontal gradient inside the band,
+                //    but completely static color across scroll AND visually distinct from the page's white/light background!).
+                //    So we compute BOTH horizontal gradient energy AND vertical gradient / color-non-uniformity!
+                const int NUM_COLS = 24;
+                int colW = Math.Max(4, (x1 - x0) / NUM_COLS);
+
+                int[] movingTexturedCols = new int[h];
+                int[] staticTexturedCols = new int[h];
+                int[] staticSolidBannerCols = new int[h];
+                int[] rowMovingEnergy = new int[h];
+                bool[,] cellIsStaticAd = new bool[h, NUM_COLS];
 
                 for (int y = 0; y < h; y++)
                 {
                     int rowOffset = y * stride;
-                    long energySum = 0;
-                    long diffSum = 0;
-                    int samples = 0;
+                    int mvCols = 0;
+                    int stCols = 0;
+                    int stBannerCols = 0;
+                    int mvEnergy = 0;
 
-                    for (int x = x0; x < x1 - 2; x += 2)
+                    for (int c = 0; c < NUM_COLS; c++)
                     {
-                        int idx = rowOffset + x * 3;
-                        int idxNext = idx + 6; // 2px right
+                        int cx0 = x0 + c * colW;
+                        int cx1 = Math.Min(x1 - 2, cx0 + colW);
+                        long cEnergy = 0;
+                        long cDiff = 0;
+                        long cB = 0, cG = 0, cR = 0;
+                        int cSamples = 0;
+                        int pixCount = 0;
 
-                        // Horizontal gradient (text/image edges have high gradient; solid white/gray backgrounds have 0 gradient)
-                        energySum += Math.Abs(bPrev[idx] - bPrev[idxNext])
-                                   + Math.Abs(bPrev[idx + 1] - bPrev[idxNext + 1])
-                                   + Math.Abs(bPrev[idx + 2] - bPrev[idxNext + 2]);
-
-                        diffSum += Math.Abs(bPrev[idx] - bCurr[idx])
-                                 + Math.Abs(bPrev[idx + 1] - bCurr[idx + 1])
-                                 + Math.Abs(bPrev[idx + 2] - bCurr[idx + 2]);
-                        samples += 3;
-                    }
-
-                    rowEnergyPrev[y] = samples > 0 ? (int)(energySum / samples) : 0;
-                    rowSameDiff[y] = samples > 0 ? (int)(diffSum / samples) : 0;
-                }
-
-                // 2. Check if the entire frame is unchanged (scroll reached the very bottom)
-                long midDiffSum = 0;
-                int midCount = 0;
-                for (int y = h / 5; y < (h * 4) / 5; y++)
-                {
-                    midDiffSum += rowSameDiff[y];
-                    midCount++;
-                }
-                if (midCount > 0 && (midDiffSum / midCount) <= 1)
-                {
-                    // Also verify no high-energy row changed
-                    bool anyHighEnergyChanged = false;
-                    for (int y = h / 6; y < (h * 5) / 6; y++)
-                    {
-                        if (rowEnergyPrev[y] >= 4 && rowSameDiff[y] > 3)
+                        for (int x = cx0; x < cx1; x += 2)
                         {
-                            anyHighEnergyChanged = true;
-                            break;
+                            int idx = rowOffset + x * 3;
+                            int idxNext = idx + 6;
+                            byte b = bPrev[idx], g = bPrev[idx + 1], r = bPrev[idx + 2];
+                            cB += b; cG += g; cR += r;
+                            pixCount++;
+
+                            cEnergy += Math.Abs(b - bPrev[idxNext])
+                                     + Math.Abs(g - bPrev[idxNext + 1])
+                                     + Math.Abs(r - bPrev[idxNext + 2]);
+                            cDiff += Math.Abs(b - bCurr[idx])
+                                   + Math.Abs(g - bCurr[idx + 1])
+                                   + Math.Abs(r - bCurr[idx + 2]);
+                            cSamples += 3;
+                        }
+
+                        if (cSamples > 0 && pixCount > 0)
+                        {
+                            int avgE = (int)(cEnergy / cSamples);
+                            int avgD = (int)(cDiff / cSamples);
+                            int avgLum = (int)((cB + cG + cR) / (pixCount * 3));
+                            int colorChroma = Math.Max(Math.Abs((int)(cR / pixCount) - (int)(cG / pixCount)),
+                                              Math.Max(Math.Abs((int)(cG / pixCount) - (int)(cB / pixCount)),
+                                                       Math.Abs((int)(cR / pixCount) - (int)(cB / pixCount))));
+
+                            // A cell is part of a static banner/ad if it stayed unchanged across scroll (avgD <= 3) AND
+                            // either has texture (avgE >= 2) OR has a colored/dark banner background (not plain white/near-white page margin)!
+                            bool isBannerColored = (avgLum < 225 || colorChroma > 16);
+
+                            if (avgE >= 2)
+                            {
+                                if (avgD <= 3)
+                                {
+                                    stCols++;
+                                    stBannerCols++;
+                                    cellIsStaticAd[y, c] = true;
+                                }
+                                else
+                                {
+                                    mvCols++;
+                                    mvEnergy += avgE;
+                                }
+                            }
+                            else if (avgD <= 2 && isBannerColored)
+                            {
+                                stBannerCols++;
+                                cellIsStaticAd[y, c] = true;
+                            }
                         }
                     }
-                    if (!anyHighEnergyChanged)
-                        return 0;
+
+                    movingTexturedCols[y] = mvCols;
+                    staticTexturedCols[y] = stCols;
+                    staticSolidBannerCols[y] = stBannerCols;
+                    rowMovingEnergy[y] = mvEnergy;
                 }
 
-                // 3. Detect Sticky Header & Sticky Footer accurately!
-                // First find the coarse scroll shift so we can verify whether a row matches yPrev == yCurr (static sticky bar, shift=0)
-                // OR matches yPrev == yCurr + shift (scrolling webpage content)!
-                int prelimMinShift = 10;
-                int prelimMaxShift = (int)(h * 0.78);
-                int prelimBestShift = (int)(h * 0.42);
-                long prelimBestScore = long.MaxValue;
-                int midStart = (int)(h * 0.18);
-                int midEnd = (int)(h * 0.82);
-
-                for (int shift = prelimMinShift; shift <= prelimMaxShift; shift += 2)
+                // 2. Check if the entire frame is unchanged (reached bottom of webpage)
+                int totalMovingRows = 0;
+                for (int y = h / 8; y < (h * 7) / 8; y++)
                 {
-                    long weightedDiffSum = 0;
-                    long weightSum = 0;
-                    for (int yCurr = midStart; yCurr < midEnd - shift; yCurr += 2)
-                    {
-                        int yPrev = yCurr + shift;
-                        int energy = rowEnergyPrev[yPrev];
-                        if (energy < 2) continue;
-                        int rowWeight = energy * energy;
-                        long rowDiff = ComputeSingleRowDiffFast(bPrev, bCurr, stride, x0, x1, yPrev, yCurr);
-                        weightedDiffSum += rowDiff * rowWeight;
-                        weightSum += rowWeight;
-                    }
-                    if (weightSum > 0)
-                    {
-                        long score = (weightedDiffSum * 100) / weightSum;
-                        if (score < prelimBestScore)
-                        {
-                            prelimBestScore = score;
-                            prelimBestShift = shift;
-                        }
-                    }
+                    if (movingTexturedCols[y] >= 2)
+                        totalMovingRows++;
+                }
+                if (totalMovingRows < 6)
+                {
+                    return 0;
                 }
 
-                // Now detect Sticky Header: top rows up to 28% height where static match (shift=0) is tight AND moved content hasn't started
-                int maxStickyTop = (int)(h * 0.28);
-                int lastStaticContentTop = 0;
+                // 3. Detect Top Sticky Header (including solid colored top/bottom padding bands of the sticky header!)
+                int maxStickyTop = (int)(h * 0.25);
+                int lowestTopHeaderRow = -1;
                 for (int y = 0; y < maxStickyTop; y++)
                 {
-                    if (rowEnergyPrev[y] >= 2 && rowSameDiff[y] > 4)
-                    {
-                        // A textured row at 'y' changed -> scrolling content definitely started at or before 'y'!
+                    if (staticTexturedCols[y] >= 3 || (staticSolidBannerCols[y] >= 6 && movingTexturedCols[y] <= 1))
+                        lowestTopHeaderRow = y;
+                    else if (movingTexturedCols[y] >= 3 && staticSolidBannerCols[y] <= 1)
                         break;
-                    }
-                    // Also check if 'curr' row y has newly scrolled-in textured content
-                    int yMovedFrom = y + prelimBestShift;
-                    if (yMovedFrom < h && rowEnergyPrev[yMovedFrom] >= 3)
-                    {
-                        long movedDiff = ComputeSingleRowDiffFast(bPrev, bCurr, stride, x0, x1, yMovedFrom, y) / 100;
-                        if (movedDiff + 4 < rowSameDiff[y])
-                        {
-                            // Row y in curr matches scrolled content from y + shift better than static row y!
-                            break;
-                        }
-                    }
-                    if (rowSameDiff[y] <= 2 && rowEnergyPrev[y] >= 1)
-                    {
-                        lastStaticContentTop = y + 1;
-                    }
                 }
-                // Include solid bottom border/padding of the sticky header right below its text (only if color matches the sticky header background, not page background)
-                if (lastStaticContentTop > 0)
-                {
-                    int refRow = (lastStaticContentTop - 1) * stride + x0 * 3;
-                    byte hdrB = bPrev[refRow], hdrG = bPrev[refRow + 1], hdrR = bPrev[refRow + 2];
-                    while (lastStaticContentTop < maxStickyTop && rowSameDiff[lastStaticContentTop] <= 2)
-                    {
-                        int curRow = lastStaticContentTop * stride + x0 * 3;
-                        int colorDist = Math.Abs(bPrev[curRow] - hdrB) + Math.Abs(bPrev[curRow + 1] - hdrG) + Math.Abs(bPrev[curRow + 2] - hdrR);
-                        if (colorDist <= 18)
-                            lastStaticContentTop++;
-                        else
-                            break;
-                    }
-                }
-                stickyTopRows = lastStaticContentTop;
+                if (lowestTopHeaderRow >= 0)
+                    stickyTopRows = lowestTopHeaderRow + 1;
 
-                // Detect Sticky Footer: bottom rows up to 22% height
-                int maxStickyBot = (int)(h * 0.22);
-                int lastStaticContentBot = 0;
+                // 4. Detect Bottom Sticky Footer / Floating Bottom Banner Ad!
+                // Catches BOTH the textured ad graphics AND the solid colored top/bottom border/padding of the floating ad!
+                int maxStickyBot = (int)(h * 0.35);
+                int highestBottomAdRow = h;
+                int consecutiveCleanAboveAd = 0;
                 for (int y = h - 1; y >= h - maxStickyBot; y--)
                 {
-                    if (rowEnergyPrev[y] >= 2 && rowSameDiff[y] > 4)
+                    bool rowHasBottomAd = (staticTexturedCols[y] >= 3) || (staticSolidBannerCols[y] >= 5);
+                    if (rowHasBottomAd)
                     {
-                        break;
+                        highestBottomAdRow = y;
+                        consecutiveCleanAboveAd = 0;
                     }
-                    if (rowSameDiff[y] <= 2 && rowEnergyPrev[y] >= 1)
+                    else
                     {
-                        lastStaticContentBot = h - y;
-                    }
-                }
-                if (lastStaticContentBot > 0)
-                {
-                    int topOfFooter = h - lastStaticContentBot;
-                    int refRow = topOfFooter * stride + x0 * 3;
-                    byte ftrB = bPrev[refRow], ftrG = bPrev[refRow + 1], ftrR = bPrev[refRow + 2];
-                    while (lastStaticContentBot < maxStickyBot && rowSameDiff[h - 1 - lastStaticContentBot] <= 2)
-                    {
-                        int curRow = (h - 1 - lastStaticContentBot) * stride + x0 * 3;
-                        int colorDist = Math.Abs(bPrev[curRow] - ftrB) + Math.Abs(bPrev[curRow + 1] - ftrG) + Math.Abs(bPrev[curRow + 2] - ftrR);
-                        if (colorDist <= 18)
-                            lastStaticContentBot++;
-                        else
+                        consecutiveCleanAboveAd++;
+                        if (consecutiveCleanAboveAd > 12 && highestBottomAdRow < h)
                             break;
                     }
                 }
-                stickyBottomRows = lastStaticContentBot;
-
-                int validTop = Math.Min(h / 3, stickyTopRows + 2);
-                int validBottom = Math.Max((h * 2) / 3, h - stickyBottomRows - 2);
-                int validHeight = validBottom - validTop;
-                if (validHeight < 40)
+                if (highestBottomAdRow < h)
                 {
-                    stickyTopRows = 0;
-                    stickyBottomRows = 0;
+                    stickyBottomRows = Math.Min(maxStickyBot, (h - highestBottomAdRow) + 4);
+                }
+
+                int validTop = Math.Min(h / 3, stickyTopRows + 4);
+                int validBottom = Math.Max((h * 2) / 3, h - stickyBottomRows - 4);
+                int validHeight = validBottom - validTop;
+                if (validHeight < 50)
+                {
                     validTop = 4;
                     validBottom = h - 4;
                     validHeight = validBottom - validTop;
                 }
 
-                // 4. Full Overlap Window Texture-Only Correlation!
-                // CRITICAL: Only evaluate rows that actually contain visual edges/text (rowEnergyPrev[yPrev] >= 2)!
-                // Blank background rows (rowEnergyPrev == 0) match everything with diff=0 and dilute unique text/image differences!
+                // 5. Compute Exact Scroll Shift using ONLY NON-STATIC, MOVING TEXTURED CELLS!
+                // Because cellIsStaticAd[y, c] masks out floating ads & sticky sidebars at cell level,
+                // even an ad sitting right in the middle of the page CANNOT pull the shift toward 0!
                 int minShift = 10;
-                int maxShift = (int)(validHeight * 0.86);
+                int maxShift = (int)(validHeight * 0.85);
                 if (maxShift <= minShift) return validHeight / 2;
 
                 long bestScore = long.MaxValue;
-                int bestShift = (int)(validHeight * 0.42);
+                int bestShift = (int)(validHeight * 0.38);
 
-                // Coarse search (step = 1px across all candidate shifts using textured rows only)
-                for (int shift = minShift; shift <= maxShift; shift++)
+                // Coarse search (step = 2px)
+                for (int shift = minShift; shift <= maxShift; shift += 2)
                 {
-                    long weightedDiffSum = 0;
-                    long weightSum = 0;
-                    int overlapStartCurr = validTop;
-                    int overlapEndCurr = validBottom - shift;
-
-                    for (int yCurr = overlapStartCurr; yCurr < overlapEndCurr; yCurr += 2)
+                    long score = EvaluateShiftMasked(bPrev, bCurr, stride, x0, colW, NUM_COLS, validTop, validBottom, shift, rowMovingEnergy, cellIsStaticAd, 3, 4);
+                    if (score < bestScore)
                     {
-                        int yPrev = yCurr + shift;
-                        int energy = rowEnergyPrev[yPrev];
-                        if (energy < 2) continue; // Skip blank background rows!
-
-                        int rowWeight = energy * energy; // Strongly weight sharp text/image lines!
-                        long rowDiff = ComputeSingleRowDiffFast(bPrev, bCurr, stride, x0, x1, yPrev, yCurr);
-                        weightedDiffSum += rowDiff * rowWeight;
-                        weightSum += rowWeight;
-                    }
-
-                    if (weightSum > 0)
-                    {
-                        long score = (weightedDiffSum * 100) / weightSum;
-                        if (score < bestScore)
-                        {
-                            bestScore = score;
-                            bestShift = shift;
-                        }
+                        bestScore = score;
+                        bestShift = shift;
                     }
                 }
 
-                // Fine 1px refinement around bestShift (+/- 3px) checking every textured row and every 2px horizontally
-                int fineMin = Math.Max(minShift, bestShift - 3);
-                int fineMax = Math.Min(maxShift, bestShift + 3);
+                // Fine 1px search around bestShift (+/- 4px)
+                int fineMin = Math.Max(minShift, bestShift - 4);
+                int fineMax = Math.Min(maxShift, bestShift + 4);
                 bestScore = long.MaxValue;
                 for (int shift = fineMin; shift <= fineMax; shift++)
                 {
-                    long weightedDiffSum = 0;
-                    long weightSum = 0;
-                    int overlapStartCurr = validTop;
-                    int overlapEndCurr = validBottom - shift;
-
-                    for (int yCurr = overlapStartCurr; yCurr < overlapEndCurr; yCurr++)
+                    long score = EvaluateShiftMasked(bPrev, bCurr, stride, x0, colW, NUM_COLS, validTop, validBottom, shift, rowMovingEnergy, cellIsStaticAd, 1, 2);
+                    if (score < bestScore)
                     {
-                        int yPrev = yCurr + shift;
-                        int energy = rowEnergyPrev[yPrev];
-                        if (energy < 2) continue;
-
-                        int rowWeight = energy * energy;
-                        long rowDiff = ComputeSingleRowDiffExact(bPrev, bCurr, stride, x0, x1, yPrev, yCurr);
-                        weightedDiffSum += rowDiff * rowWeight;
-                        weightSum += rowWeight;
-                    }
-
-                    if (weightSum > 0)
-                    {
-                        long score = (weightedDiffSum * 100) / weightSum;
-                        if (score < bestScore)
-                        {
-                            bestScore = score;
-                            bestShift = shift;
-                        }
+                        bestScore = score;
+                        bestShift = shift;
                     }
                 }
 
@@ -703,40 +638,56 @@ namespace LightView
             }
         }
 
-        private static long ComputeSingleRowDiffFast(byte[] bPrev, byte[] bCurr, int stride, int x0, int x1, int yPrev, int yCurr)
+        private static long EvaluateShiftMasked(
+            byte[] bPrev, byte[] bCurr, int stride, int x0, int colW, int numCols,
+            int validTop, int validBottom, int shift,
+            int[] rowMovingEnergy, bool[,] cellIsStaticAd, int yStep, int xStep)
         {
-            long sumDiff = 0;
-            long count = 0;
-            int rowP = yPrev * stride;
-            int rowC = yCurr * stride;
-            for (int x = x0; x < x1; x += 4)
-            {
-                int idxP = rowP + x * 3;
-                int idxC = rowC + x * 3;
-                sumDiff += Math.Abs(bPrev[idxP] - bCurr[idxC])
-                         + Math.Abs(bPrev[idxP + 1] - bCurr[idxC + 1])
-                         + Math.Abs(bPrev[idxP + 2] - bCurr[idxC + 2]);
-                count += 3;
-            }
-            return count > 0 ? (sumDiff * 100 / count) : long.MaxValue;
-        }
+            long weightedDiffSum = 0;
+            long weightSum = 0;
+            int overlapEndCurr = validBottom - shift;
 
-        private static long ComputeSingleRowDiffExact(byte[] bPrev, byte[] bCurr, int stride, int x0, int x1, int yPrev, int yCurr)
-        {
-            long sumDiff = 0;
-            long count = 0;
-            int rowP = yPrev * stride;
-            int rowC = yCurr * stride;
-            for (int x = x0; x < x1; x += 2)
+            for (int yCurr = validTop; yCurr < overlapEndCurr; yCurr += yStep)
             {
-                int idxP = rowP + x * 3;
-                int idxC = rowC + x * 3;
-                sumDiff += Math.Abs(bPrev[idxP] - bCurr[idxC])
-                         + Math.Abs(bPrev[idxP + 1] - bCurr[idxC + 1])
-                         + Math.Abs(bPrev[idxP + 2] - bCurr[idxC + 2]);
-                count += 3;
+                int yPrev = yCurr + shift;
+                int energy = rowMovingEnergy[yPrev];
+                if (energy < 4) continue;
+
+                int rowP = yPrev * stride;
+                int rowC = yCurr * stride;
+                long rowDiffSum = 0;
+                long rowSamples = 0;
+
+                for (int c = 0; c < numCols; c++)
+                {
+                    // Skip any cell that is part of a static ad/sidebar in either yPrev or yCurr!
+                    if (cellIsStaticAd[yPrev, c] || cellIsStaticAd[yCurr, c])
+                        continue;
+
+                    int cx0 = x0 + c * colW;
+                    int cx1 = cx0 + colW;
+                    for (int x = cx0; x < cx1; x += xStep)
+                    {
+                        int idxP = rowP + x * 3;
+                        int idxC = rowC + x * 3;
+                        rowDiffSum += Math.Abs(bPrev[idxP] - bCurr[idxC])
+                                    + Math.Abs(bPrev[idxP + 1] - bCurr[idxC + 1])
+                                    + Math.Abs(bPrev[idxP + 2] - bCurr[idxC + 2]);
+                        rowSamples += 3;
+                    }
+                }
+
+                if (rowSamples > 0)
+                {
+                    // Cap per-row diff at 60 (robust Tukey/Huber loss) so an animated sidebar video or blinking cursor in 1 column cannot skew the whole row!
+                    long avgRowDiff = Math.Min(60L, (rowDiffSum / rowSamples));
+                    int weight = Math.Min(400, energy * energy);
+                    weightedDiffSum += avgRowDiff * weight;
+                    weightSum += weight;
+                }
             }
-            return count > 0 ? (sumDiff * 100 / count) : long.MaxValue;
+
+            return weightSum > 0 ? (weightedDiffSum * 1000 / weightSum) : long.MaxValue;
         }
 
         private static long ComputeBandDiff(byte[] bPrev, byte[] bCurr, int stride, int w, int yPrev, int yCurr, int bandH)
@@ -763,7 +714,13 @@ namespace LightView
             return count > 0 ? (sumDiff / count) : long.MaxValue;
         }
 
-        // Seamlessly stitches captured frames vertically while removing duplicate sticky headers and sticky footers from intermediate frames!
+        // Seamless Long-Screenshot Vertical Stitcher v3.0 (Clean Mid-Viewport Seam Splicing — 100% Immune to Bottom Floating Banner Ads!)
+        // Key Insight: On modern web pages with floating bottom banner ads (e.g. Yahoo News), the bottom ~15-25% of every frame is occluded by the ad.
+        // Instead of copying the bottom strip of frame[i], we place the stitch seam in the CLEAN UPPER-MIDDLE zone (below stickyTop and ABOVE stickyBot):
+        //   - Frame 0 is kept from y = 0 down to `cutY` (well above the floating bottom ad!).
+        //   - Each subsequent Frame i contributes the clean scrolled-up content right above `cutY` (from `cutY - shift` to `cutY`),
+        //     where the floating bottom ad has ALREADY been scrolled past so the real article text underneath is 100% revealed and unobstructed!
+        //   - Only the very last frame contributes the bottom tail from `cutY` to `h - finalStickyBot` (and optional footer).
         public static Bitmap StitchFramesVertically(List<Bitmap> frames)
         {
             if (frames == null || frames.Count == 0) return null;
@@ -772,32 +729,31 @@ namespace LightView
             int w = frames[0].Width;
             int h = frames[0].Height;
             List<int> shifts = new List<int>();
-            List<int> stickyBotList = new List<int>();
+            int globalStickyTop = 0;
+            int globalStickyBot = 0;
 
-            int maxStickyBottom = 0;
             for (int i = 1; i < frames.Count; i++)
             {
                 int stTop, stBot;
                 int sh = EstimateScrollShiftAndStickyBounds(frames[i - 1], frames[i], out stTop, out stBot);
-                sh = Math.Max(8, Math.Min(h - stTop - stBot, sh));
+                sh = Math.Max(8, Math.Min(h - 16, sh));
                 shifts.Add(sh);
-                stickyBotList.Add(stBot);
-                if (stBot > maxStickyBottom) maxStickyBottom = stBot;
+                if (stTop > globalStickyTop) globalStickyTop = stTop;
+                if (stBot > globalStickyBot) globalStickyBot = stBot;
             }
 
-            // Frame 0 contributes its top + scrollable content (excluding sticky bottom bar if there are subsequent frames)
-            int firstFrameUsableH = h - stickyBotList[0];
-            int totalHeight = firstFrameUsableH;
-            for (int i = 0; i < shifts.Count; i++)
-            {
-                totalHeight += shifts[i];
-            }
-            // Add the sticky bottom bar once at the very end of the stitched long image
-            int finalFooterH = stickyBotList[stickyBotList.Count - 1];
-            totalHeight += finalFooterH;
+            // Determine the cleanest safe cut line (cutY) in viewport coordinates:
+            // Must be safely ABOVE any floating bottom ad (h - globalStickyBot) and safely BELOW stickyTop!
+            int safeCleanBottom = Math.Max((int)(h * 0.55), h - globalStickyBot - 8);
+            int safeCleanTop = Math.Min((int)(h * 0.25), globalStickyTop + 4);
 
-            // Cap maximum height at 30,000px to avoid GDI+ memory limits
-            totalHeight = Math.Min(30000, Math.Max(h, totalHeight));
+            // Compute cumulative scroll position of each frame in the final stitched canvas:
+            // Frame 0 starts at canvasY = 0; Frame i starts at canvasY = sum(shifts[0..i-1]).
+            int totalScroll = 0;
+            for (int i = 0; i < shifts.Count; i++) totalScroll += shifts[i];
+
+            // Final canvas height = viewport height + totalScroll (capped at 30,000px)
+            int totalHeight = Math.Min(30000, h + totalScroll);
             Bitmap longBmp = new Bitmap(w, totalHeight, PixelFormat.Format24bppRgb);
 
             using (Graphics g = Graphics.FromImage(longBmp))
@@ -806,47 +762,60 @@ namespace LightView
                 g.InterpolationMode = InterpolationMode.NearestNeighbor;
                 g.PixelOffsetMode = PixelOffsetMode.Half;
 
-                // 1. Draw Frame 0 (from y=0 to firstFrameUsableH)
+                // 1. Draw Frame 0 from y = 0 down to safeCleanBottom (excludes the floating bottom ad on Frame 0!)
+                int drawH0 = Math.Min(totalHeight, safeCleanBottom);
                 g.DrawImage(
                     frames[0],
-                    new Rectangle(0, 0, w, firstFrameUsableH),
-                    new Rectangle(0, 0, w, firstFrameUsableH),
+                    new Rectangle(0, 0, w, drawH0),
+                    new Rectangle(0, 0, w, drawH0),
                     GraphicsUnit.Pixel);
 
-                int curY = firstFrameUsableH;
+                int curCanvasY = drawH0;
 
-                // 2. For each subsequent frame i, the newly revealed content sits right above its sticky bottom bar:
-                //    y_source_end = h - stickyBotList[i - 1]
-                //    y_source_start = y_source_end - shifts[i - 1]
+                // 2. For every subsequent frame i (1 .. N-1), its top corresponds to pageY = accumScroll.
+                //    Because Frame i-1 already drew up to pageY = curCanvasY (which is at viewport y = curCanvasY - accumScroll in Frame i),
+                //    Frame i can cleanly draw from viewport yStart = (curCanvasY - accumScroll) down to safeCleanBottom!
+                //    Wait: verify that math!
+                //    Suppose h=800, safeCleanBottom=620 (bottom 180px had floating ad).
+                //    Frame 0 draws pageY [0 .. 620] using Frame 0's clean viewport [0 .. 620].
+                //    Now scroll down by shift = 300px!
+                //    In Frame 1, pageY = 620 now sits at viewport y = 620 - 300 = 320 (RIGHT IN THE CLEAN MIDDLE OF FRAME 1, 300px ABOVE THE AD!).
+                //    So Frame 1 draws viewport [320 .. 620] -> which covers pageY [620 .. 920] WITH ZERO FLOATING AD AND ZERO SEAM DISCONTINUITY!
+                int accumScroll = 0;
                 for (int i = 1; i < frames.Count; i++)
                 {
-                    int sh = shifts[i - 1];
-                    int stBot = stickyBotList[i - 1];
-                    int srcEnd = h - stBot;
-                    int srcStart = Math.Max(0, srcEnd - sh);
-                    int actualCopyH = srcEnd - srcStart;
+                    accumScroll += shifts[i - 1];
 
-                    if (curY + actualCopyH > totalHeight)
-                        actualCopyH = totalHeight - curY;
-                    if (actualCopyH <= 0) break;
+                    // Where does curCanvasY fall inside Frame i's viewport?
+                    int srcStartY = curCanvasY - accumScroll;
+                    // For intermediate frames, stop at safeCleanBottom (above any floating ad).
+                    // For the very last frame, draw all the way to the bottom of the viewport (h) so the page ending is complete!
+                    int srcEndY = (i == frames.Count - 1) ? h : safeCleanBottom;
 
-                    Rectangle srcRect = new Rectangle(0, srcStart, w, actualCopyH);
-                    Rectangle dstRect = new Rectangle(0, curY, w, actualCopyH);
-                    g.DrawImage(frames[i], dstRect, srcRect, GraphicsUnit.Pixel);
-                    curY += actualCopyH;
-                }
+                    if (srcStartY < safeCleanTop)
+                    {
+                        // If a single scroll jump was larger than (safeCleanBottom - safeCleanTop), clamp to safeCleanTop
+                        // so we don't paste Frame i's sticky top navbar into the middle of the page!
+                        srcStartY = safeCleanTop;
+                    }
 
-                // 3. Draw the final sticky footer (if any) at the bottom of the last frame
-                if (finalFooterH > 0 && curY + finalFooterH <= totalHeight)
-                {
-                    Bitmap lastFrame = frames[frames.Count - 1];
+                    int copyH = srcEndY - srcStartY;
+                    if (copyH <= 0) continue;
+
+                    if (curCanvasY + copyH > totalHeight)
+                        copyH = totalHeight - curCanvasY;
+                    if (copyH <= 0) break;
+
                     g.DrawImage(
-                        lastFrame,
-                        new Rectangle(0, curY, w, finalFooterH),
-                        new Rectangle(0, h - finalFooterH, w, finalFooterH),
+                        frames[i],
+                        new Rectangle(0, curCanvasY, w, copyH),
+                        new Rectangle(0, srcStartY, w, copyH),
                         GraphicsUnit.Pixel);
+
+                    curCanvasY += copyH;
                 }
             }
+
             return longBmp;
         }
     }
