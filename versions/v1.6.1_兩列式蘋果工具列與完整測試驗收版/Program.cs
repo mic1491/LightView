@@ -102,8 +102,25 @@ namespace LightView
                         }
                     }
 
-                    logs.Add(string.Format("[PASS] Test 1 (Two-Row Toolbar Audit): Row1={0} buttons (maxRight={1}px), Row2={2} buttons (maxRight={3}px), TopBarWidth={4}px, Overlaps=0",
-                        row1Count, maxRightRow1, row2Count, maxRightRow2, topBar.ClientSize.Width));
+                    FieldInfo fiRight = typeof(MainForm).GetField("_rightPanel", BindingFlags.NonPublic | BindingFlags.Instance);
+                    Panel rightPanel = (Panel)fiRight.GetValue(form);
+                    bool defaultRightHidden = !rightPanel.Visible;
+                    MethodInfo miToggleRight = typeof(MainForm).GetMethod("ToggleRightPanel", BindingFlags.NonPublic | BindingFlags.Instance);
+                    miToggleRight.Invoke(form, null);
+                    bool openedRight = rightPanel.Visible;
+                    miToggleRight.Invoke(form, null);
+                    bool closedRightAgain = !rightPanel.Visible;
+
+                    if (!defaultRightHidden || !openedRight || !closedRightAgain)
+                    {
+                        logs.Add("[FAIL] Test 1 Right Panel On-Demand Toggle failed");
+                        failed++;
+                    }
+                    else
+                    {
+                        logs.Add(string.Format("[PASS] Test 1 (Two-Row Toolbar & On-Demand Right Panel Audit): Row1={0} buttons (maxRight={1}px), Row2={2} buttons (maxRight={3}px), TopBarWidth={4}px, Overlaps=0, RightPanelDefaultHidden=True",
+                            row1Count, maxRightRow1, row2Count, maxRightRow2, topBar.ClientSize.Width));
+                    }
                     form.Close();
                 }
 

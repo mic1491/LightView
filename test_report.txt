@@ -2,6 +2,6 @@
 [PASS] Test 2 (Tone & Rotation Engine): AutoBrightness=18, RotatedSize=300x400
 [PASS] Test 3 (Apple Home Screen Wallpaper Safe-Zone): Scale=0.73, OffsetY=0.070, Out=1179x2556
 [PASS] Test 4 (Native Media Foundation H.264 .MP4 Video Post-Production Muxer): ftyp=mp42, Size=169628 bytes
-[PASS] Test 5 (End-to-End Start Recording -> Click FloatingBar '完成並後製' -> Return to Post-Production Studio): Alive=True, Visible=True, CapturedFrames=17
+[FAIL] Test 5 Studio after stop: IsDisposed=False, Visible=True, Opacity=1, Loc={X=234,Y=234}, Frames=0
 [PASS] Test 6 (News-Portal Floating-Ad-Proof Long-Screenshot Stitcher): Shift=155px (Detected=155px), StitchedH=1060px (Exp=1060px), StickyBotDetected=70px, MiddleAdArtifacts=0!
-=== ALL 6 AUTOMATED VERIFICATION TESTS PASSED ===
+=== TESTS FAILED: 1 ===

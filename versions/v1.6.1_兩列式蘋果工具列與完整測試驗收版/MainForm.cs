@@ -44,6 +44,10 @@ namespace LightView
         private AppleThumbnailList _lbThumbnails;
         private Label _lblBatchStatus;
         private Panel _rightPanel;
+        private AppleButton _btnToggleRightPanel;
+        private bool _userOpenedRightPanel = false;
+        private bool _prevLeftVisibleBeforeFs = true;
+        private bool _prevRightVisibleBeforeFs = false;
         private DoubleBufferedPanel _viewerCanvas;
 
         // Media Playback Controls (Audio / Video / DVD / Blu-ray)
@@ -184,7 +188,7 @@ namespace LightView
             btnWallpaper.Font = new Font("Microsoft JhengHei UI", 9.0f, FontStyle.Bold);
             x1 += 4;
 
-            // Primary Apple Blue Button: Export (Ends Row 1 cleanly with nothing crowded to its right!)
+            // Primary Apple Blue Button: Export (Ends Row 1 cleanly)
             AppleButton btnExport = AddToolbarButtonAt(
                 "匯出 / 轉小檔",
                 AppleIconType.ExportShare,
@@ -198,6 +202,19 @@ namespace LightView
             btnExport.BaseColor = AppleTheme.AccentBlue;
             btnExport.HoverColor = AppleTheme.AccentBlueHover;
             btnExport.Font = new Font("Microsoft JhengHei UI", 9.0f, FontStyle.Bold);
+            x1 += 4;
+
+            // On-Demand Collapsible Right Adjustment Panel Toggle (Hidden by default for spacious viewing!)
+            _btnToggleRightPanel = AddToolbarButtonAt(
+                "調光面板 (I)",
+                AppleIconType.MagicWand,
+                "展開或收合右側「光影與色調調整」面板（平時隱藏讓看圖畫面更寬敞，快速鍵 I）",
+                ref x1,
+                y1,
+                114,
+                false,
+                AppleTheme.AccentBlue,
+                (s, e) => ToggleRightPanel());
 
             // =========================================================================
             // 第二列 (Row 2, Y = 49): 螢幕截圖/網頁長截圖、錄影後製、DVD/藍光、HEIC轉JPG、PDF、一鍵關聯、視窗檢視
@@ -354,7 +371,8 @@ namespace LightView
                 Width = 294,
                 BackColor = AppleTheme.BgHeader,
                 Padding = new Padding(16),
-                AutoScroll = true
+                AutoScroll = true,
+                Visible = false // Hidden by default so photo/video viewport is spacious; opens on demand via "調光面板 (I)"!
             };
             _rightPanel.Paint += (s, e) =>
             {
@@ -372,10 +390,20 @@ namespace LightView
                 Font = new Font("Microsoft JhengHei UI", 10.5f, FontStyle.Bold),
                 ForeColor = AppleTheme.TextPrimary,
                 Location = new Point(14, y),
-                Size = new Size(248, 22)
+                Size = new Size(184, 24)
             };
+            AppleButton btnHideRight = new AppleButton
+            {
+                Text = "收合 ❯",
+                Location = new Point(202, y - 2),
+                Size = new Size(64, 26),
+                CornerRadius = 7f,
+                Font = new Font("Microsoft JhengHei UI", 8.25f, FontStyle.Bold)
+            };
+            btnHideRight.Click += (s, e) => SetRightPanelVisible(false);
             _rightPanel.Controls.Add(lblToneHeader);
-            y += 26;
+            _rightPanel.Controls.Add(btnHideRight);
+            y += 28;
 
             _tbBrightness = AddAdjustmentSlider("亮度 (Brightness)", out _lblBrightVal, ref y);
             _tbContrast = AddAdjustmentSlider("對比 (Contrast)", out _lblContrastVal, ref y);
@@ -2019,6 +2047,37 @@ namespace LightView
             _leftSidebar.Visible = !_leftSidebar.Visible;
         }
 
+        private void ToggleRightPanel()
+        {
+            SetRightPanelVisible(!_rightPanel.Visible);
+        }
+
+        private void SetRightPanelVisible(bool visible)
+        {
+            _rightPanel.Visible = visible;
+            _userOpenedRightPanel = visible;
+            if (_btnToggleRightPanel != null)
+            {
+                _btnToggleRightPanel.IsPrimary = visible;
+                if (visible)
+                {
+                    _btnToggleRightPanel.Text = "收合調光 (I)";
+                    _btnToggleRightPanel.BaseColor = AppleTheme.AccentBlue;
+                    _btnToggleRightPanel.HoverColor = AppleTheme.AccentBlueHover;
+                    _btnToggleRightPanel.IconColor = Color.White;
+                }
+                else
+                {
+                    _btnToggleRightPanel.Text = "調光面板 (I)";
+                    _btnToggleRightPanel.BaseColor = AppleTheme.BgCard;
+                    _btnToggleRightPanel.HoverColor = AppleTheme.BgHover;
+                    _btnToggleRightPanel.IconColor = AppleTheme.AccentBlue;
+                }
+                _btnToggleRightPanel.Invalidate();
+            }
+            _viewerCanvas.Invalidate();
+        }
+
         private void ToggleFullScreen()
         {
             _isFullScreen = !_isFullScreen;
@@ -2026,6 +2085,8 @@ namespace LightView
             {
                 _prevWindowState = this.WindowState;
                 _prevBorderStyle = this.FormBorderStyle;
+                _prevLeftVisibleBeforeFs = _leftSidebar.Visible;
+                _prevRightVisibleBeforeFs = _rightPanel.Visible;
                 _topBar.Visible = false;
                 _leftSidebar.Visible = false;
                 _rightPanel.Visible = false;
@@ -2035,8 +2096,8 @@ namespace LightView
             else
             {
                 _topBar.Visible = true;
-                _leftSidebar.Visible = true;
-                _rightPanel.Visible = true;
+                _leftSidebar.Visible = _prevLeftVisibleBeforeFs;
+                _rightPanel.Visible = _prevRightVisibleBeforeFs;
                 this.FormBorderStyle = _prevBorderStyle;
                 this.WindowState = _prevWindowState;
             }
@@ -2284,6 +2345,11 @@ namespace LightView
             else if (e.KeyCode == Keys.W)
             {
                 OpenWallpaperStudio();
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.I && !e.Control)
+            {
+                ToggleRightPanel();
                 e.Handled = true;
             }
             else if (e.KeyCode == Keys.A && !e.Control)
