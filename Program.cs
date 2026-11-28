@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("開發及設計者：Matt")]
 [assembly: AssemblyProduct("LightView")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Matt. All rights reserved.")]
-[assembly: AssemblyVersion("3.0.1.0")]
-[assembly: AssemblyFileVersion("3.0.1.0")]
+[assembly: AssemblyVersion("3.1.0.0")]
+[assembly: AssemblyFileVersion("3.1.0.0")]
 
 namespace LightView
 {
@@ -139,14 +139,22 @@ namespace LightView
                     int afterPinBtnCount = 0;
                     foreach (Control c in topBar.Controls) if (c is AppleButton && c.Visible) afterPinBtnCount++;
 
-                    if (!cleanDefaultPanels || !openedRight || !closedRightAgain || afterPinBtnCount != baseBtnCount + 2)
+                    // Verify Dual-Tab Left Sidebar (Thumbnails <-> macOS Folder Tree Browser)
+                    FieldInfo fiFolder = typeof(MainForm).GetField("_folderBrowser", BindingFlags.NonPublic | BindingFlags.Instance);
+                    FolderBrowserPanel fb = (FolderBrowserPanel)fiFolder.GetValue(form);
+                    form.SwitchLeftSidebarTab(true);
+                    bool folderTabVisible = fb != null && fb.Visible;
+                    form.SwitchLeftSidebarTab(false);
+                    bool thumbTabRestored = fb != null && !fb.Visible;
+
+                    if (!cleanDefaultPanels || !openedRight || !closedRightAgain || afterPinBtnCount != baseBtnCount + 2 || !folderTabVisible || !thumbTabRestored)
                     {
-                        logs.Add(string.Format("[FAIL] Test 1 Clean Single-Row & Customizable Toolbar check failed: TopH={0}, BaseBtns={1}, AfterPinBtns={2}", topBar.Height, baseBtnCount, afterPinBtnCount));
+                        logs.Add(string.Format("[FAIL] Test 1 Clean Single-Row & Folder Browser check failed: TopH={0}, BaseBtns={1}, AfterPinBtns={2}, FolderTab={3}", topBar.Height, baseBtnCount, afterPinBtnCount, folderTabVisible));
                         failed++;
                     }
                     else
                     {
-                        logs.Add(string.Format("[PASS] Test 1 (v2.2 Customizable Single-Row macOS Toolbar & Drawers Audit): Height={0}px, BaseBtns={1}, CustomPinnedBtns={2}, Overlaps=0, CleanWelcomePanels=True",
+                        logs.Add(string.Format("[PASS] Test 1 (v3.1 Customizable Toolbar + Dual-Tab Left Folder Browser & Drawers Audit): Height={0}px, BaseBtns={1}, CustomPinnedBtns={2}, Overlaps=0, FolderBrowserTab=Verified!",
                             topBar.Height, baseBtnCount, afterPinBtnCount));
                     }
                     form.Close();

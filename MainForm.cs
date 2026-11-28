@@ -42,7 +42,12 @@ namespace LightView
         private Panel _topBar;
         private Panel _leftSidebar;
         private AppleThumbnailList _lbThumbnails;
+        private FolderBrowserPanel _folderBrowser;
+        private AppleButton _btnSideTabThumbs;
+        private AppleButton _btnSideTabFolders;
+        private Label _lblThumbListHeader;
         private Label _lblBatchStatus;
+        private bool _leftShowingFolders = false;
         private Panel _rightPanel;
         private AppleButton _btnToggleRightPanel;
         private AppleButton _btnToggleLeftSidebar;
@@ -105,7 +110,7 @@ namespace LightView
             }
         }
 
-        public const string AppVersion = "v3.0.1";
+        public const string AppVersion = "v3.1.0";
         public const string AppAuthor = "Matt";
 
         private void InitializeComponent()
@@ -214,7 +219,7 @@ namespace LightView
                 _openMenu.Show(b, new Point(0, b.Height + 4));
             });
 
-            _btnToggleLeftSidebar = AddCleanToolbarBtn("", AppleIconType.Sidebar, "展開或收合左側相簿縮圖清單 (Tab)", ref xL, y, 36, false, true, AppleTheme.TextPrimary, (s, e) => ToggleSidebar());
+            _btnToggleLeftSidebar = AddCleanToolbarBtn("", AppleIconType.Sidebar, "展開或收合左側「縮圖清單 / 資料夾瀏覽器」側欄 (Tab)", ref xL, y, 36, false, true, AppleTheme.TextPrimary, (s, e) => ToggleSidebar());
             xL += 6;
             AddCleanToolbarBtn("", AppleIconType.ChevronLeft, "上一張 / 上一部 (←)", ref xL, y, 34, false, true, AppleTheme.TextPrimary, (s, e) => NavigatePhoto(-1));
             AddCleanToolbarBtn("", AppleIconType.ChevronRight, "下一張 / 下一部 (→)", ref xL, y, 34, false, true, AppleTheme.TextPrimary, (s, e) => NavigatePhoto(1));
@@ -762,10 +767,10 @@ namespace LightView
             _leftSidebar = new Panel
             {
                 Dock = DockStyle.Left,
-                Width = 248,
+                Width = 260,
                 BackColor = AppleTheme.BgSidebar,
-                Padding = new Padding(10, 12, 10, 10),
-                Visible = false // Hidden on clean welcome screen; auto-opens when a multi-photo album is loaded (or toggle via Tab)
+                Padding = new Padding(10, 10, 10, 10),
+                Visible = false // Hidden on clean welcome screen; auto-opens when album loads or toggled via Tab
             };
             _leftSidebar.Paint += (s, e) =>
             {
@@ -775,22 +780,61 @@ namespace LightView
                 }
             };
 
-            Label lblListHeader = new Label
+            // Top Apple Segmented Control: [ 🖼️ 縮圖 ] | [ 📂 資料夾 ]
+            Panel segBar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 36,
+                BackColor = Color.Transparent,
+                Padding = new Padding(0, 0, 0, 6)
+            };
+
+            _btnSideTabThumbs = new AppleButton
+            {
+                Text = "🖼️ 縮圖清單",
+                Location = new Point(0, 0),
+                Size = new Size(116, 30),
+                CornerRadius = 8f,
+                IsPrimary = true,
+                BaseColor = AppleTheme.AccentBlue,
+                HoverColor = AppleTheme.AccentBlueHover,
+                Font = new Font("Microsoft JhengHei UI", 8.5f, FontStyle.Bold)
+            };
+            _btnSideTabThumbs.Click += (s, e) => SwitchLeftSidebarTab(false);
+
+            _btnSideTabFolders = new AppleButton
+            {
+                Text = "📂 資料夾樹",
+                Location = new Point(122, 0),
+                Size = new Size(116, 30),
+                CornerRadius = 8f,
+                IsPrimary = false,
+                BaseColor = AppleTheme.BgPill,
+                HoverColor = AppleTheme.BgPillHover,
+                Font = new Font("Microsoft JhengHei UI", 8.5f, FontStyle.Bold)
+            };
+            _btnSideTabFolders.Click += (s, e) => SwitchLeftSidebarTab(true);
+
+            segBar.Controls.Add(_btnSideTabThumbs);
+            segBar.Controls.Add(_btnSideTabFolders);
+
+            _lblThumbListHeader = new Label
             {
                 Text = "相簿縮圖清單 (Ctrl+A 全選)",
                 Dock = DockStyle.Top,
-                Height = 26,
+                Height = 24,
                 ForeColor = AppleTheme.TextSecondary,
-                Font = new Font("Microsoft JhengHei UI", 8.75f, FontStyle.Bold)
+                Font = new Font("Microsoft JhengHei UI", 8.25f, FontStyle.Bold),
+                TextAlign = ContentAlignment.BottomLeft
             };
 
             _lblBatchStatus = new Label
             {
                 Text = "尚未載入照片",
                 Dock = DockStyle.Bottom,
-                Height = 28,
+                Height = 26,
                 ForeColor = AppleTheme.AccentBlue,
-                Font = new Font("Microsoft JhengHei UI", 8.75f, FontStyle.Bold),
+                Font = new Font("Microsoft JhengHei UI", 8.5f, FontStyle.Bold),
                 TextAlign = ContentAlignment.MiddleLeft
             };
 
@@ -811,14 +855,58 @@ namespace LightView
             };
             _lbThumbnails.ViewportChanged += (s, e) =>
             {
-                // Re-prioritize visible viewport thumbnails when user scrolls
                 StartBackgroundThumbnailLoading();
             };
 
+            // macOS Finder-Style Lazy-Loading Folder Tree Browser
+            _folderBrowser = new FolderBrowserPanel
+            {
+                Visible = false
+            };
+            _folderBrowser.FolderSelected += (s, dirPath) =>
+            {
+                LoadFolder(dirPath, null);
+                ShowToast("📂 已載入資料夾：" + Path.GetFileName(dirPath.TrimEnd('\\')) + " (共 " + _photos.Count + " 個檔案)");
+            };
+            _folderBrowser.FolderDoubleClicked += (s, dirPath) =>
+            {
+                LoadFolder(dirPath, null);
+                if (_photos.Count > 0) SwitchLeftSidebarTab(false);
+            };
+            _folderBrowser.SetAsScreensaverFolderRequested += (s, dirPath) =>
+            {
+                using (SlideshowAndScreensaverDialog dlg = new SlideshowAndScreensaverDialog(dirPath, null, null))
+                {
+                    dlg.ShowDialog(this);
+                }
+            };
+
             _leftSidebar.Controls.Add(_lbThumbnails);
-            _leftSidebar.Controls.Add(lblListHeader);
+            _leftSidebar.Controls.Add(_folderBrowser);
+            _leftSidebar.Controls.Add(_lblThumbListHeader);
+            _leftSidebar.Controls.Add(segBar);
             _leftSidebar.Controls.Add(_lblBatchStatus);
             this.Controls.Add(_leftSidebar);
+        }
+
+        public void SwitchLeftSidebarTab(bool showFolders)
+        {
+            _leftShowingFolders = showFolders;
+            _lbThumbnails.Visible = !showFolders;
+            _lblThumbListHeader.Visible = !showFolders;
+            _folderBrowser.Visible = showFolders;
+
+            _btnSideTabThumbs.IsPrimary = !showFolders;
+            _btnSideTabThumbs.BaseColor = !showFolders ? AppleTheme.AccentBlue : AppleTheme.BgPill;
+            _btnSideTabThumbs.HoverColor = !showFolders ? AppleTheme.AccentBlueHover : AppleTheme.BgPillHover;
+            _btnSideTabThumbs.ForeColor = AppleTheme.TextPrimary;
+            _btnSideTabThumbs.Invalidate();
+
+            _btnSideTabFolders.IsPrimary = showFolders;
+            _btnSideTabFolders.BaseColor = showFolders ? AppleTheme.AccentBlue : AppleTheme.BgPill;
+            _btnSideTabFolders.HoverColor = showFolders ? AppleTheme.AccentBlueHover : AppleTheme.BgPillHover;
+            _btnSideTabFolders.ForeColor = AppleTheme.TextPrimary;
+            _btnSideTabFolders.Invalidate();
         }
 
         private void LbThumbnails_SelectionChanged(object sender, EventArgs e)
@@ -2517,6 +2605,8 @@ namespace LightView
             _topBar.BackColor = AppleTheme.BgHeader;
             _leftSidebar.BackColor = AppleTheme.BgSidebar;
             _lbThumbnails.BackColor = AppleTheme.BgSidebar;
+            if (_folderBrowser != null) _folderBrowser.ApplyTheme();
+            SwitchLeftSidebarTab(_leftShowingFolders);
             _rightPanel.BackColor = AppleTheme.BgHeader;
             _viewerCanvas.BackColor = AppleTheme.BgCanvas;
 
@@ -2761,7 +2851,17 @@ namespace LightView
 
         private void ToggleSidebar()
         {
-            _leftSidebar.Visible = !_leftSidebar.Visible;
+            if (!_leftSidebar.Visible)
+            {
+                // If user opens sidebar when no photos are loaded yet, jump straight to Folder Browser tab so they can browse immediately!
+                if (_photos.Count == 0)
+                    SwitchLeftSidebarTab(true);
+                _leftSidebar.Visible = true;
+            }
+            else
+            {
+                _leftSidebar.Visible = false;
+            }
         }
 
         private void ToggleRightPanel()
