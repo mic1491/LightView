@@ -19,17 +19,17 @@ jobs:
       - name: Create GitHub Release with Downloadable EXE Assets
         uses: softprops/action-gh-release@v2
         with:
-          name: "🌸 LightView v3.4.1 純淨投影片與內嵌 PDF/Office 閱讀旗艦版 (${{ github.ref_name }}) · Designed by Matt"
+          name: "🌸 LightView v3.5.0 萬用圖片轉檔與全能影音文件旗艦版 (${{ github.ref_name }}) · Designed by Matt"
           body: |
             > **版本號**：`${{ github.ref_name }}` ｜ **開發及設計者**：**Matt**
 
             ## 📥 直接下載執行檔 (Windows 10 / 11 免安裝單一執行檔)
             點擊下方 **Assets** 裡的 **`LightView_Apple清新版.exe`** 或 **`LightView.exe`** 即可直接下載使用！
 
-            ### ✨ v3.4.1 貼心升級
-            * ▶ **「從此張開始輪播 (`Shift+F5`)」純淨賞圖預設**：預設**不顯示時間與氣象、不放光點、依相簿順序播放**，採用乾淨俐落的 **「基本柔和淡入淡出」**（不晃動不縮放）。
-            * ☑️ **播放中隨時右鍵或按 `S` 即時勾選**：無須中斷輪播，直接勾選／取消「顯示時間」、「顯示氣象」、「散景光點」，並可自由切換 **基本淡入淡出 / 無轉場直接切換 / 電影推鏡 / 視差推入 / 圓形光圈 / 劇院光簾** 與每張停留秒數（自動記憶偏好）。
-            * 📄 **完整內嵌 PDF / Word / Excel / PowerPoint 真實內容閱讀器 (`DocumentPreviewHost`)**：雙擊縮圖牆文件直接於視窗內多頁捲動、切換 Excel 工作表、翻頁 PowerPoint 投影片。
+            ### ✨ v3.5.0 全新「🔄 一鍵萬用圖片轉檔中心 (`Ctrl+H`)」
+            * 🔄 **完整支援網頁／手機／單眼 RAW 圖片看圖與批次轉檔**：支援 `.webp`、`.avif`、`.heic` / `.heif`、`.jfif`、`.jxl` 及單眼相機 RAW（`.arw`、`.cr2`、`.cr3`、`.nef`、`.dng`、`.orf`、`.rw2`、`.raf`），可直接拖放檔案或整批資料夾一鍵轉成 **JPG / PNG / BMP / TIFF / 256px ICO 圖示 / 合併 PDF**！
+            * 📏 **智慧畫質、縮放與透明底處理**：轉 JPG 時自動將透明背景補白（不再變黑底），可自由調整 JPG 畫質（60%–100%）、限制長邊尺寸（2K / 1920 / 1280 / 800px）並支援移除 EXIF/GPS 隱私資訊。
+            * 📄 **完整內嵌 PDF / Word / Excel / PowerPoint 真實內容閱讀器 (`DocumentPreviewHost`)** + **純淨基本轉場投影片輪播 (`Shift+F5`)**（預設無時間氣象、播放中右鍵/`S`隨時勾選）。
             * 📂 **完整保留全部旗艦功能**：左側純粹資料夾樹、右側大格縮圖牆、影片自動轉正 (`tkhd`) 與 ±90° 旋轉、截圖標註與個資馬賽克、白晝／暗夜模式 (`D`)、原生 H.264 MP4/GIF 錄影後製與防廣告長截圖。
           files: |
             LightView_Apple清新版.exe

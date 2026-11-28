@@ -654,7 +654,7 @@ namespace LightView
             WritePdfDocument(outPdfPath, pageJpegs, pagePoints);
         }
 
-        private static void WritePdfDocument(string path, List<byte[]> jpegs, List<Size> pagePts)
+        public static void WritePdfDocument(string path, List<byte[]> jpegs, List<Size> pagePts)
         {
             using (FileStream fs = new FileStream(path, FileMode.Create, FileAccess.Write))
             {

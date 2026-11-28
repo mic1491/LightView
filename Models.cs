@@ -169,7 +169,8 @@ namespace LightView
     {
         public static readonly string[] ImageExtensions = new string[]
         {
-            ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic", ".heif", ".hif", ".avif", ".ico"
+            ".jpg", ".jpeg", ".jfif", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic", ".heif", ".hif", ".avif", ".jxl", ".ico",
+            ".arw", ".cr2", ".cr3", ".nef", ".dng", ".orf", ".rw2", ".raf", ".pef", ".srw"
         };
 
         public static readonly string[] VideoExtensions = new string[]
@@ -194,7 +195,8 @@ namespace LightView
 
         public static readonly string[] SupportedExtensions = new string[]
         {
-            ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic", ".heif", ".hif", ".avif", ".ico",
+            ".jpg", ".jpeg", ".jfif", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic", ".heif", ".hif", ".avif", ".jxl", ".ico",
+            ".arw", ".cr2", ".cr3", ".nef", ".dng", ".orf", ".rw2", ".raf", ".pef", ".srw",
             ".mp4", ".mkv", ".mov", ".qt", ".avi", ".wmv", ".flv", ".webm", ".mpg", ".mpeg", ".m4v", ".3gp", ".ts", ".m2ts", ".mts", ".vob",
             ".mp3", ".wav", ".flac", ".m4a", ".aac", ".wma", ".ogg", ".ac3", ".ape", ".opus",
             ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".ppt", ".pptx"
@@ -245,7 +247,8 @@ namespace LightView
         public static Bitmap LoadBitmapUnlocked(string path)
         {
             string ext = Path.GetExtension(path).ToLowerInvariant();
-            bool preferWic = (ext == ".heic" || ext == ".heif" || ext == ".hif" || ext == ".webp" || ext == ".avif");
+            bool preferWic = (ext == ".heic" || ext == ".heif" || ext == ".hif" || ext == ".webp" || ext == ".avif" || ext == ".jxl" ||
+                              ext == ".arw" || ext == ".cr2" || ext == ".cr3" || ext == ".nef" || ext == ".dng" || ext == ".orf" || ext == ".rw2" || ext == ".raf" || ext == ".pef" || ext == ".srw");
 
             // 1. Standard GDI+ decoder for classic formats (JPG, PNG, BMP, GIF, TIFF, ICO)
             if (!preferWic)
@@ -388,9 +391,14 @@ namespace LightView
             {
                 string pyExe = FindPythonExecutable();
                 string tempPng = Path.Combine(Path.GetTempPath(), "lv_heic_" + Guid.NewGuid().ToString("N") + ".jpg");
-                string script = string.Format(
-                    "import sys; from pillow_heif import register_heif_opener; from PIL import Image, ImageOps; register_heif_opener(); im = Image.open(sys.argv[1]); im = ImageOps.exif_transpose(im).convert('RGB'); im.save(sys.argv[2], 'JPEG', quality=96)",
-                    path, tempPng);
+                string script =
+                    "import sys, importlib.util; from PIL import Image, ImageOps; " +
+                    "importlib.util.find_spec('pillow_heif') and __import__('pillow_heif').register_heif_opener(); " +
+                    "importlib.util.find_spec('pillow_avif') and __import__('pillow_avif'); " +
+                    "im = ImageOps.exif_transpose(Image.open(sys.argv[1])); " +
+                    "im = im.convert('RGBA') if 'A' in im.getbands() else im.convert('RGB'); " +
+                    "im.save(sys.argv[2], 'PNG')";
+                tempPng = Path.Combine(Path.GetTempPath(), "lv_heic_" + Guid.NewGuid().ToString("N") + ".png");
 
                 ProcessStartInfo psi = new ProcessStartInfo
                 {

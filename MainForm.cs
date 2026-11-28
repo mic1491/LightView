@@ -115,7 +115,7 @@ namespace LightView
             }
         }
 
-        public const string AppVersion = "v3.4.1";
+        public const string AppVersion = "v3.5.0";
         public const string AppAuthor = "Matt";
 
         private void InitializeComponent()
@@ -180,7 +180,7 @@ namespace LightView
             reg(new ToolbarToolDef { Id = "exif", ShortLabel = "EXIF/去個資", MenuLabel = "📷  EXIF 相機資訊 & 一鍵清除 GPS 隱私", Tooltip = "檢視相機拍攝參數與 GPS 位置，一鍵清除個資保護隱私", IconType = AppleIconType.Photo, IconColor = Color.FromArgb(16, 185, 129), ButtonWidth = 112, ExecuteAction = () => OpenExifAndPrivacyDialog() });
             reg(new ToolbarToolDef { Id = "watermark", ShortLabel = "浮水印/改名", MenuLabel = "💧  批次加浮水印 & 批次重新命名工具", Tooltip = "為整批照片加上半透明/斜紋浮水印，或一鍵批次序號重新命名", IconType = AppleIconType.Copy, IconColor = Color.FromArgb(59, 130, 246), ButtonWidth = 110, ExecuteAction = () => OpenWatermarkAndRenameDialog() });
             reg(new ToolbarToolDef { Id = "disc", ShortLabel = "DVD/藍光", MenuLabel = "💿  DVD / 藍光光碟播放中心   (Ctrl+D)", Tooltip = "開啟 DVD (VIDEO_TS)、藍光 (BDMV) 或 ISO 光碟 (Ctrl+D)", IconType = AppleIconType.Disc, IconColor = Color.FromArgb(79, 70, 229), ButtonWidth = 100, ExecuteAction = () => OpenDiscDialog() });
-            reg(new ToolbarToolDef { Id = "heic", ShortLabel = "HEIC轉JPG", MenuLabel = "📱  手機 iPhone HEIC 批次轉 JPG   (Ctrl+H)", Tooltip = "一鍵將手機 iPhone HEIC / HEIF 照片批次轉為 JPG (Ctrl+H)", IconType = AppleIconType.iPhone, IconColor = AppleTheme.AccentOrange, ButtonWidth = 106, ExecuteAction = () => ConvertHeicToJpgAction() });
+            reg(new ToolbarToolDef { Id = "heic", ShortLabel = "萬用轉檔", MenuLabel = "🔄  一鍵萬用轉檔 (WebP / AVIF / HEIC / RAW ➔ JPG / PNG / ICO / PDF)   (Ctrl+H)", Tooltip = "一鍵將網頁 WebP、AVIF、JFIF、手機 HEIC 與相機 RAW 批次轉成 JPG / PNG / BMP / TIFF / ICO / PDF (Ctrl+H)", IconType = AppleIconType.iPhone, IconColor = AppleTheme.AccentOrange, ButtonWidth = 96, ExecuteAction = () => ConvertHeicToJpgAction() });
             reg(new ToolbarToolDef { Id = "pdf", ShortLabel = "轉PDF", MenuLabel = "📄  照片批次轉 PDF 檔案   (Ctrl+Shift+P)", Tooltip = "將照片批次轉成 PDF (Ctrl+Shift+P)", IconType = AppleIconType.PdfDoc, IconColor = AppleTheme.AccentPink, ButtonWidth = 82, ExecuteAction = () => OpenPdfDialog() });
             reg(new ToolbarToolDef { Id = "autoexp", ShortLabel = "自動曝光", MenuLabel = "🪄  自動最佳化曝光   (A)", Tooltip = "一鍵自動最佳化曝光與陰影 (A)", IconType = AppleIconType.Sparkles, IconColor = AppleTheme.AccentOrange, ButtonWidth = 96, ExecuteAction = () => RunAutoExposure() });
             reg(new ToolbarToolDef { Id = "print", ShortLabel = "相片列印", MenuLabel = "🖨️  經典多版面相片列印 (全頁/半頁/4格/9格/35格縮圖)   (Ctrl+P)", Tooltip = "經典多版面相片列印（全頁、1/2半頁、4格、6格、9格、20/35格縮圖，Ctrl+P）", IconType = AppleIconType.Printer, IconColor = AppleTheme.TextPrimary, ButtonWidth = 94, ExecuteAction = () => PrintCurrentPhoto() });
@@ -1233,6 +1233,7 @@ namespace LightView
             });
             AddAppleMenuItem(gridCms, "▶ 從此張開始播放蘋果動態投影片 (Shift+F5)", (s, e) => StartSlideshowFromCurrentPhoto());
             gridCms.Items.Add(new ToolStripSeparator());
+            AddAppleMenuItem(gridCms, "🔄 一鍵萬用轉檔 (WebP / AVIF / HEIC / RAW ➔ JPG / PNG)…", (s, e) => ConvertHeicToJpgAction());
             AddAppleMenuItem(gridCms, "🖨️ 多版面相片列印 (Ctrl+P)…", (s, e) => PrintCurrentPhoto());
             AddAppleMenuItem(gridCms, "💾 批次匯出 / 轉小檔 (Ctrl+E)…", (s, e) => OpenExportDialog(false));
             AddAppleMenuItem(gridCms, "📄 轉成 PDF 檔案 (Ctrl+Shift+P)…", (s, e) => OpenPdfDialog());
@@ -1272,7 +1273,7 @@ namespace LightView
             cms.Items.Add("⚡ 一鍵置中設為目前電腦桌布", null, (s, e) => QuickSetCenteredDesktopWallpaper());
             cms.Items.Add("✂️ 螢幕截圖 & 網頁自動捲動長截圖 (Ctrl+Shift+S)…", null, (s, e) => OpenScreenshotCenterDialog());
             cms.Items.Add("🎥 螢幕錄影錄音 & 影片後製工作室 (加字幕/開場/閉幕, Ctrl+R)…", null, (s, e) => OpenScreenStudioDialog());
-            cms.Items.Add("📱 手機 HEIC 照片一鍵批次轉 JPG (Ctrl+H)…", null, (s, e) => ConvertHeicToJpgAction());
+            cms.Items.Add("🔄 一鍵萬用轉檔 (WebP / AVIF / HEIC / RAW ➔ JPG / PNG, Ctrl+H)…", null, (s, e) => ConvertHeicToJpgAction());
             cms.Items.Add(new ToolStripSeparator());
             cms.Items.Add("💿 開啟 DVD / 藍光 Blu-ray 光碟或 ISO (Ctrl+D)…", null, (s, e) => OpenDiscDialog());
             cms.Items.Add("🧩 自動檢測並安裝全能影音 / 藍光解碼器…", null, (s, e) =>
@@ -2341,7 +2342,7 @@ namespace LightView
                 "螢幕錄影 & MP4 後製",
                 "智慧桌布排版",
                 "DVD / 藍光播放",
-                "手機 HEIC 轉 JPG"
+                "一鍵萬用轉檔"
             };
             string[] descs = new string[]
             {
@@ -2350,7 +2351,7 @@ namespace LightView
                 "錄影錄音、加片頭字幕直出 H.264 MP4",
                 "蘋果主畫面 / 鎖屏預覽與電腦置中",
                 "自動解析藍光 .m2ts、DVD 與 ISO",
-                "一鍵批次將 iPhone HEIC 轉為高畫質 JPG"
+                "WebP / AVIF / HEIC / RAW 轉 JPG / PNG / ICO"
             };
             Color[,] badgeColors = new Color[,]
             {
@@ -2717,9 +2718,9 @@ namespace LightView
             {
                 ofd.Title = "開啟照片、影片、音樂、PDF/Office 文件或光碟檔";
                 ofd.Filter =
-                    "所有支援的媒體與文件|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.heic;*.ico;*.mp4;*.mkv;*.mov;*.avi;*.wmv;*.flv;*.webm;*.mpg;*.mpeg;*.m4v;*.3gp;*.ts;*.m2ts;*.mts;*.vob;*.mp3;*.wav;*.flac;*.m4a;*.aac;*.wma;*.ogg;*.ac3;*.ape;*.opus;*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.csv;*.ppt;*.pptx;*.iso;*.ifo;*.bdmv|" +
+                    "所有支援的媒體與文件|*.jpg;*.jpeg;*.jfif;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.avif;*.heic;*.heif;*.jxl;*.ico;*.arw;*.cr2;*.cr3;*.nef;*.dng;*.orf;*.rw2;*.raf;*.mp4;*.mkv;*.mov;*.avi;*.wmv;*.flv;*.webm;*.mpg;*.mpeg;*.m4v;*.3gp;*.ts;*.m2ts;*.mts;*.vob;*.mp3;*.wav;*.flac;*.m4a;*.aac;*.wma;*.ogg;*.ac3;*.ape;*.opus;*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.csv;*.ppt;*.pptx;*.iso;*.ifo;*.bdmv|" +
                     "PDF 與 Office 文件 (*.pdf;*.docx;*.xlsx;*.pptx;*.csv)|*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.csv;*.ppt;*.pptx|" +
-                    "圖片檔案 (*.jpg;*.png;*.heic;*.webp;*.bmp;*.gif)|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.heic;*.ico|" +
+                    "圖片檔案 (JPG/PNG/WebP/AVIF/HEIC/RAW)|*.jpg;*.jpeg;*.jfif;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.avif;*.heic;*.heif;*.jxl;*.ico;*.arw;*.cr2;*.cr3;*.nef;*.dng;*.orf;*.rw2;*.raf|" +
                     "影片與藍光/DVD (*.mp4;*.mkv;*.mov;*.avi;*.wmv;*.m2ts;*.vob)|*.mp4;*.mkv;*.mov;*.avi;*.wmv;*.flv;*.webm;*.mpg;*.mpeg;*.m4v;*.3gp;*.ts;*.m2ts;*.mts;*.vob|" +
                     "音樂與聲音檔 (*.mp3;*.flac;*.wav;*.m4a;*.aac;*.ogg)|*.mp3;*.wav;*.flac;*.m4a;*.aac;*.wma;*.ogg;*.ac3;*.ape;*.opus|" +
                     "所有檔案 (*.*)|*.*";
@@ -2828,91 +2829,12 @@ namespace LightView
 
         private void ConvertHeicToJpgAction()
         {
-            // Collect any currently loaded HEIC/HEIF files (prioritize selected ones, or all HEIC in current folder)
-            List<PhotoItem> heicTargets = new List<PhotoItem>();
-            foreach (PhotoItem p in _photos)
+            using (UniversalConverterDialog dlg = new UniversalConverterDialog(_photos))
             {
-                if (p.Selected && ImageProcessor.IsHeicFile(p.FilePath))
-                    heicTargets.Add(p);
-            }
-            if (heicTargets.Count == 0)
-            {
-                foreach (PhotoItem p in _photos)
+                if (dlg.ShowDialog(this) == DialogResult.OK && dlg.ConvertedCount > 0)
                 {
-                    if (ImageProcessor.IsHeicFile(p.FilePath))
-                        heicTargets.Add(p);
+                    ShowToast(string.Format("🔄 萬用轉檔完成！共轉換 {0} 張圖片至 \\{1}", dlg.ConvertedCount, Path.GetFileName(dlg.OutputFolder)));
                 }
-            }
-
-            // If no HEIC files are currently loaded, let the user select one or more HEIC files from disk
-            if (heicTargets.Count == 0)
-            {
-                using (System.Windows.Forms.OpenFileDialog ofd = new System.Windows.Forms.OpenFileDialog())
-                {
-                    ofd.Title = "選擇要轉成 JPG 的手機 iPhone HEIC / HEIF 照片（可多選）";
-                    ofd.Filter = "手機 iPhone HEIC / HEIF 照片 (*.heic;*.heif;*.hif)|*.heic;*.heif;*.hif|所有圖片 (*.*)|*.*";
-                    ofd.Multiselect = true;
-                    if (ofd.ShowDialog(this) != DialogResult.OK || ofd.FileNames.Length == 0)
-                        return;
-
-                    foreach (string f in ofd.FileNames)
-                        heicTargets.Add(new PhotoItem(f));
-                }
-            }
-
-            string baseDir = Path.GetDirectoryName(heicTargets[0].FilePath);
-            string outDir = Path.Combine(baseDir, "已轉JPG");
-            if (!Directory.Exists(outDir))
-                Directory.CreateDirectory(outDir);
-
-            Cursor old = this.Cursor;
-            this.Cursor = Cursors.WaitCursor;
-            int successCount = 0;
-            string firstJpg = null;
-
-            try
-            {
-                foreach (PhotoItem item in heicTargets)
-                {
-                    Bitmap raw = null;
-                    try
-                    {
-                        raw = ImageProcessor.LoadBitmapUnlocked(item.FilePath);
-                    }
-                    catch
-                    {
-                        if (CodecAutoInstaller.EnsureCodecsForFile(this, item.FilePath, true))
-                        {
-                            raw = ImageProcessor.LoadBitmapUnlocked(item.FilePath);
-                        }
-                    }
-
-                    if (raw != null)
-                    {
-                        using (raw)
-                        using (Bitmap adj = ImageProcessor.ApplyAdjustments(raw, item.Adjustment))
-                        {
-                            string jpgPath = Path.Combine(outDir, Path.GetFileNameWithoutExtension(item.FilePath) + ".jpg");
-                            ImageProcessor.SaveJpg(adj, jpgPath, 95);
-                            if (firstJpg == null) firstJpg = jpgPath;
-                            successCount++;
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show(this, "HEIC 轉 JPG 過程發生錯誤：" + ex.Message, "LightView", MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-            finally
-            {
-                this.Cursor = old;
-            }
-
-            if (successCount > 0)
-            {
-                ShowToast(string.Format("📱 已成功將 {0} 張手機 HEIC 照片轉為高畫質 JPG！（儲存於 \\已轉JPG）", successCount));
-                try { Process.Start("explorer.exe", "\"" + outDir + "\""); } catch { }
             }
         }
 

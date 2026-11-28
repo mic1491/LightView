@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("開發及設計者：Matt")]
 [assembly: AssemblyProduct("LightView")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Matt. All rights reserved.")]
-[assembly: AssemblyVersion("3.4.1.0")]
-[assembly: AssemblyFileVersion("3.4.1.0")]
+[assembly: AssemblyVersion("3.5.0.0")]
+[assembly: AssemblyFileVersion("3.5.0.0")]
 
 namespace LightView
 {
@@ -584,14 +584,40 @@ namespace LightView
                         }
                         try { File.Delete(tempCsv); } catch { }
 
-                        if (r1 != 90 || r2 != 0 || r3 != 270 || !docTypesSupported || docCard == null || docCard.Width != 92 || !csvOpenedOk)
+                        // Also verify v3.5.0 Universal Image Converter (WebP / AVIF / HEIC / RAW recognition + PNG->JPG/ICO conversion!)
+                        bool webAndRawSupported = ImageProcessor.IsSupportedImageFile("photo.webp")
+                            && ImageProcessor.IsSupportedImageFile("photo.avif")
+                            && ImageProcessor.IsSupportedImageFile("photo.heic")
+                            && ImageProcessor.IsSupportedImageFile("photo.arw")
+                            && ImageProcessor.IsSupportedImageFile("photo.dng");
+                        string tempConvDir = Path.Combine(Path.GetTempPath(), "lv_uconv_test_" + Guid.NewGuid().ToString("N"));
+                        string tempSrcPng = Path.Combine(Path.GetTempPath(), "lv_uconv_src.png");
+                        bool convOutputsOk = false;
+                        try
                         {
-                            logs.Add("[FAIL] Test 12 Video rotation or Office/PDF document viewer check failed");
+                            using (Bitmap sb = new Bitmap(300, 200, PixelFormat.Format32bppArgb))
+                            {
+                                using (Graphics gs = Graphics.FromImage(sb)) { gs.Clear(Color.Transparent); gs.FillEllipse(Brushes.DodgerBlue, 50, 20, 160, 160); }
+                                sb.Save(tempSrcPng, ImageFormat.Png);
+                            }
+                            string outJpg = UniversalConverterDialog.ConvertSingleImageFile(tempSrcPng, tempConvDir, TargetImageFormat.Jpg, 92, 160);
+                            string outIco = UniversalConverterDialog.ConvertSingleImageFile(tempSrcPng, tempConvDir, TargetImageFormat.Ico, 92, 0);
+                            convOutputsOk = File.Exists(outJpg) && File.Exists(outIco) && new FileInfo(outIco).Length > 100;
+                        }
+                        finally
+                        {
+                            try { File.Delete(tempSrcPng); } catch { }
+                            try { if (Directory.Exists(tempConvDir)) Directory.Delete(tempConvDir, true); } catch { }
+                        }
+
+                        if (r1 != 90 || r2 != 0 || r3 != 270 || !docTypesSupported || docCard == null || docCard.Width != 92 || !csvOpenedOk || !webAndRawSupported || !convOutputsOk)
+                        {
+                            logs.Add("[FAIL] Test 12 Video rotation, Office/PDF viewer, or Universal Converter check failed");
                             failed++;
                         }
                         else
                         {
-                            logs.Add(string.Format("[PASS] Test 12 (Video ±90° Rotation + Live Native PDF/Word/Excel/PowerPoint Content Preview Host): Rotations=90/0/270, PdfPreviewHandlerCLSID={0}, FallbackCsvGrid=Verified!",
+                            logs.Add(string.Format("[PASS] Test 12 (Video ±90° + Native PDF/Office Preview + v3.5.0 Universal Converter): PdfHandler={0}, WebP/AVIF/HEIC/ARW/DNG=Supported, JPG+ICO=Verified!",
                                 pdfClsid == Guid.Empty ? "FallbackMode" : pdfClsid.ToString()));
                         }
                     }
