@@ -19,19 +19,18 @@ jobs:
       - name: Create GitHub Release with Downloadable EXE Assets
         uses: softprops/action-gh-release@v2
         with:
-          name: "🌸 LightView v3.3.0 左側資料夾樹與大格縮圖牆旗艦版 (${{ github.ref_name }}) · Designed by Matt"
+          name: "🌸 LightView v3.4.0 內嵌 PDF/Office 完整內容閱讀旗艦版 (${{ github.ref_name }}) · Designed by Matt"
           body: |
             > **版本號**：`${{ github.ref_name }}` ｜ **開發及設計者**：**Matt**
 
             ## 📥 直接下載執行檔 (Windows 10 / 11 免安裝單一執行檔)
             點擊下方 **Assets** 裡的 **`LightView_Apple清新版.exe`** 或 **`LightView.exe`** 即可直接下載使用！
 
-            ### ✨ v3.3.0 Apple Photos / ACDSee 級人性化瀏覽體驗大改版
-            * 📂 **左側純粹資料夾檔案樹 (`FolderBrowserPanel`)**：預設展開常用快速位置（桌面、圖片、下載、影片、音樂，圖示左對齊整齊俐落）與全磁碟樹狀目錄，點選常用位置自動置頂展開子資料夾。
-            * ⊞ **右側自動展開大格縮圖牆 (`AppleThumbnailGrid`)**：點選左側任意資料夾後，右側寬敞主工作區立即以 180px 高畫質圓角大卡片列出所有圖片、影片、音樂及 PDF / Word / Excel / PowerPoint 文件！
-            * 🎚️ **頂部模式切換列與縮圖大小滑桿**：隨時在 **`⊞ 縮圖牆`** 與 **`🖼️ 大圖檢視`** 間一鍵切換，或拖曳滑桿自由調整縮圖卡片尺寸（100px–240px）。
-            * ⚡ **流暢直覺互動**：**雙擊任意縮圖**（或按 `Enter`）直接放大檢視／播放影片；看圖或播放影片時按 **`Esc`** 立刻優雅返回縮圖牆！支援 `Ctrl` / `Shift` / `Ctrl+A` 多選批次列印、轉 PDF、製作 GIF、加浮水印或調光。
-            * 🧭 **完整保留所有旗艦功能**：影片自動轉正 (`tkhd`) 與 ±90° 旋轉、從目前照片開始投影片 (`Shift+F5`)、截圖標註與個資馬賽克、EXIF 隱私清除、白晝／暗夜模式 (`D`)、原生 H.264 MP4/GIF 錄影後製與防廣告長截圖。
+            ### ✨ v3.4.0 全新內嵌 PDF / Word / Excel / PowerPoint 真實內容閱讀器
+            * 📄 **PDF / Word / Excel / PowerPoint 內嵌真實內容瀏覽 (`DocumentPreviewHost`)**：雙擊縮圖牆中的任意文件，直接透過 Windows 原生 `IPreviewHandler` 引擎在 LightView 視窗內呈現**多頁 PDF 捲動縮放、完整 Word 排版、Excel 試算表與底部工作表分頁、PowerPoint 投影片換頁**！
+            * 🛡️ **免安裝 Office 零相依備援閱讀引擎**：即使在未安裝 Office 的電腦上，亦內建純 C# OpenXML/CSV 解析器，可直接顯示 `.docx` 段落文字、`.xlsx`/`.csv` 多工作表表格與 `.pptx` 逐頁簡報內容！
+            * 🚀 **一鍵原生開啟編輯 & `Esc` 返回縮圖牆**：閱讀器頂部附「用原生程式開啟編輯」與「⊞ 返回縮圖牆」按鈕，看圖、播片、看文件無縫切換。
+            * 📂 **保留全部 v3.3.0 旗艦架構**：左側純粹資料夾樹、右側自動大格縮圖牆（含卡片尺寸滑桿）、影片自動轉正 (`tkhd`) 與 ±90° 旋轉、從目前照片投影片 (`Shift+F5`)、截圖標註與個資馬賽克、白晝／暗夜模式 (`D`)、H.264 MP4/GIF 後製與防廣告長截圖。
           files: |
             LightView_Apple清新版.exe
             LightView.exe

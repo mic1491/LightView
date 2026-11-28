@@ -50,6 +50,7 @@ namespace LightView
         private AppleButton _btnModeSingle;
         private AppleSlider _tbGridThumbSize;
         private AppleThumbnailGrid _thumbGrid;
+        private DocumentPreviewHost _docPreviewHost;
         private bool _isGridMode = false;
         private string _currentFolderPathLoaded = "";
         private Panel _rightPanel;
@@ -114,7 +115,7 @@ namespace LightView
             }
         }
 
-        public const string AppVersion = "v3.3.0";
+        public const string AppVersion = "v3.4.0";
         public const string AppAuthor = "Matt";
 
         private void InitializeComponent()
@@ -1295,7 +1296,14 @@ namespace LightView
             cms.Items.Add("🗑️ 移到資源回收筒 (Del)", null, (s, e) => DeleteCurrentPhoto());
             _viewerCanvas.ContextMenuStrip = cms;
 
+            _docPreviewHost = new DocumentPreviewHost
+            {
+                Visible = false
+            };
+            _docPreviewHost.ReturnToGridRequested += (s, e) => SetCenterViewMode(true);
+
             _centerHost.Controls.Add(_thumbGrid);
+            _centerHost.Controls.Add(_docPreviewHost);
             _centerHost.Controls.Add(_viewerCanvas);
             _centerHost.Controls.Add(_viewModeSubBar);
             _viewModeSubBar.SendToBack();
@@ -1339,6 +1347,11 @@ namespace LightView
                     _mediaPlayer.Visible = false;
                     _mediaControlBar.Visible = false;
                 }
+                if (_docPreviewHost != null && _docPreviewHost.Visible)
+                {
+                    _docPreviewHost.UnloadPreview();
+                    _docPreviewHost.Visible = false;
+                }
                 _viewerCanvas.Visible = false;
                 _thumbGrid.Visible = true;
                 _thumbGrid.BringToFront();
@@ -1349,8 +1362,6 @@ namespace LightView
             else
             {
                 _thumbGrid.Visible = false;
-                _viewerCanvas.Visible = true;
-                _viewerCanvas.BringToFront();
                 UpdateBreadcrumbText();
                 if (_photos.Count > 0)
                 {
@@ -1360,6 +1371,9 @@ namespace LightView
                 }
                 else
                 {
+                    if (_docPreviewHost != null) { _docPreviewHost.UnloadPreview(); _docPreviewHost.Visible = false; }
+                    _viewerCanvas.Visible = true;
+                    _viewerCanvas.BringToFront();
                     _viewerCanvas.Invalidate();
                 }
             }
@@ -1926,6 +1940,14 @@ namespace LightView
 
             if ( item.IsMedia )
             {
+                if (_docPreviewHost != null && _docPreviewHost.Visible)
+                {
+                    _docPreviewHost.UnloadPreview();
+                    _docPreviewHost.Visible = false;
+                }
+                _viewerCanvas.Visible = true;
+                _viewerCanvas.BringToFront();
+
                 // Auto-check & install DirectShow LAV codecs if opening MKV / Blu-ray M2TS / DVD VOB / FLAC / MOV / WEBM for the first time
                 if (CodecAutoInstaller.NeedsAdvancedCodec(item.FilePath) && !CodecAutoInstaller.IsLavFiltersInstalled())
                 {
@@ -1949,7 +1971,7 @@ namespace LightView
                 return;
             }
 
-            // Document Mode (PDF / Word / Excel / PowerPoint): Stop Media Player & render High-Res Shell First-Page Preview Card!
+            // Document Mode (PDF / Word / Excel / PowerPoint / CSV): Open LIVE embedded content preview host!
             if (item.IsDocument)
             {
                 if (_mediaPlayer != null && _mediaPlayer.Visible)
@@ -1964,21 +1986,30 @@ namespace LightView
                 Bitmap oldAdjDoc = _currentAdjustedBitmap;
                 _currentRawBitmap = null;
                 _displayRawBitmap = null;
-                _currentAdjustedBitmap = ImageProcessor.LoadHighResDocumentPreview(item.FilePath);
+                _currentAdjustedBitmap = null;
                 if (oldRawDoc != null) oldRawDoc.Dispose();
                 if (oldDispDoc != null) oldDispDoc.Dispose();
                 if (oldAdjDoc != null) oldAdjDoc.Dispose();
 
-                _zoom = 1.0f;
-                _panOffset = PointF.Empty;
+                _viewerCanvas.Visible = false;
+                _docPreviewHost.Visible = true;
+                _docPreviewHost.BringToFront();
+                _docPreviewHost.OpenDocument(item.FilePath);
+
                 UpdateWindowTitleAndInfo();
                 UpdateBreadcrumbText();
-                _viewerCanvas.Invalidate();
                 _thumbGrid.Invalidate();
                 return;
             }
 
-            // Static Image Mode: Stop & Hide Media Player
+            // Static Image Mode: Stop & Hide Media Player + Unload Document Host
+            if (_docPreviewHost != null && _docPreviewHost.Visible)
+            {
+                _docPreviewHost.UnloadPreview();
+                _docPreviewHost.Visible = false;
+            }
+            _viewerCanvas.Visible = true;
+            _viewerCanvas.BringToFront();
             if (_mediaPlayer != null && _mediaPlayer.Visible)
             {
                 _mediaPlayer.StopPlayback();
@@ -2039,6 +2070,11 @@ namespace LightView
                 _mediaPlayer.StopPlayback();
                 _mediaPlayer.Visible = false;
                 _mediaControlBar.Visible = false;
+            }
+            if (_docPreviewHost != null)
+            {
+                _docPreviewHost.UnloadPreview();
+                _docPreviewHost.Visible = false;
             }
             if (_currentRawBitmap != null) { _currentRawBitmap.Dispose(); _currentRawBitmap = null; }
             if (_displayRawBitmap != null) { _displayRawBitmap.Dispose(); _displayRawBitmap = null; }
@@ -2679,9 +2715,10 @@ namespace LightView
         {
             using (System.Windows.Forms.OpenFileDialog ofd = new System.Windows.Forms.OpenFileDialog())
             {
-                ofd.Title = "開啟照片、影片、音樂或光碟檔";
+                ofd.Title = "開啟照片、影片、音樂、PDF/Office 文件或光碟檔";
                 ofd.Filter =
-                    "所有支援的媒體 (圖片/影片/音樂/藍光/DVD)|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.heic;*.ico;*.mp4;*.mkv;*.mov;*.avi;*.wmv;*.flv;*.webm;*.mpg;*.mpeg;*.m4v;*.3gp;*.ts;*.m2ts;*.mts;*.vob;*.mp3;*.wav;*.flac;*.m4a;*.aac;*.wma;*.ogg;*.ac3;*.ape;*.opus;*.iso;*.ifo;*.bdmv|" +
+                    "所有支援的媒體與文件|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.heic;*.ico;*.mp4;*.mkv;*.mov;*.avi;*.wmv;*.flv;*.webm;*.mpg;*.mpeg;*.m4v;*.3gp;*.ts;*.m2ts;*.mts;*.vob;*.mp3;*.wav;*.flac;*.m4a;*.aac;*.wma;*.ogg;*.ac3;*.ape;*.opus;*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.csv;*.ppt;*.pptx;*.iso;*.ifo;*.bdmv|" +
+                    "PDF 與 Office 文件 (*.pdf;*.docx;*.xlsx;*.pptx;*.csv)|*.pdf;*.doc;*.docx;*.xls;*.xlsx;*.csv;*.ppt;*.pptx|" +
                     "圖片檔案 (*.jpg;*.png;*.heic;*.webp;*.bmp;*.gif)|*.jpg;*.jpeg;*.png;*.bmp;*.gif;*.tif;*.tiff;*.webp;*.heic;*.ico|" +
                     "影片與藍光/DVD (*.mp4;*.mkv;*.mov;*.avi;*.wmv;*.m2ts;*.vob)|*.mp4;*.mkv;*.mov;*.avi;*.wmv;*.flv;*.webm;*.mpg;*.mpeg;*.m4v;*.3gp;*.ts;*.m2ts;*.mts;*.vob|" +
                     "音樂與聲音檔 (*.mp3;*.flac;*.wav;*.m4a;*.aac;*.ogg)|*.mp3;*.wav;*.flac;*.m4a;*.aac;*.wma;*.ogg;*.ac3;*.ape;*.opus|" +
@@ -2948,6 +2985,7 @@ namespace LightView
             if (_viewModeSubBar != null) _viewModeSubBar.BackColor = AppleTheme.BgHeader;
             if (_lblCurrentPathBreadcrumb != null) _lblCurrentPathBreadcrumb.ForeColor = AppleTheme.TextPrimary;
             if (_thumbGrid != null) _thumbGrid.BackColor = AppleTheme.BgCanvas;
+            if (_docPreviewHost != null) _docPreviewHost.ApplyTheme();
             SetCenterViewMode(_isGridMode);
             _rightPanel.BackColor = AppleTheme.BgHeader;
             _viewerCanvas.BackColor = AppleTheme.BgCanvas;
@@ -3389,11 +3427,23 @@ namespace LightView
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            // Allow native arrow-key navigation inside the Left Folder Tree Browser when it has focus!
+            // Allow native arrow-key navigation inside the Left Folder Tree Browser or Embedded Document Previewer when they have focus!
             if (_folderBrowser != null && _folderBrowser.ContainsFocus &&
                 (keyData == Keys.Left || keyData == Keys.Right || keyData == Keys.Up || keyData == Keys.Down || keyData == Keys.Enter))
             {
                 return base.ProcessCmdKey(ref msg, keyData);
+            }
+            if (_docPreviewHost != null && _docPreviewHost.Visible && _docPreviewHost.ContainsFocus)
+            {
+                if (keyData == Keys.Escape && !_isFullScreen)
+                {
+                    SetCenterViewMode(true);
+                    return true;
+                }
+                if (keyData == Keys.Left || keyData == Keys.Right || keyData == Keys.Up || keyData == Keys.Down || keyData == Keys.PageUp || keyData == Keys.PageDown || keyData == Keys.Space)
+                {
+                    return base.ProcessCmdKey(ref msg, keyData);
+                }
             }
 
             bool isMedia = (!_isGridMode && _currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsMedia);
@@ -3640,6 +3690,10 @@ namespace LightView
 
         private void MainForm_FormClosing(object sender, FormClosingEventArgs e)
         {
+            if (_docPreviewHost != null)
+            {
+                _docPreviewHost.UnloadPreview();
+            }
             int unsaved = 0;
             foreach (PhotoItem p in _photos)
             {

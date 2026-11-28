@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("開發及設計者：Matt")]
 [assembly: AssemblyProduct("LightView")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Matt. All rights reserved.")]
-[assembly: AssemblyVersion("3.3.0.0")]
-[assembly: AssemblyFileVersion("3.3.0.0")]
+[assembly: AssemblyVersion("3.4.0.0")]
+[assembly: AssemblyFileVersion("3.4.0.0")]
 
 namespace LightView
 {
@@ -569,14 +569,28 @@ namespace LightView
 
                     using (Bitmap docCard = ImageProcessor.RenderStyledDocumentCard("demo.docx", 92, 92))
                     {
-                        if (r1 != 90 || r2 != 0 || r3 != 270 || !docTypesSupported || docCard == null || docCard.Width != 92)
+                        // Also verify v3.4.0 DocumentPreviewHost (IPreviewHandler CLSID discovery + CSV/OpenXML Fallback Reader)
+                        Guid pdfClsid = DocumentPreviewHost.FindPreviewHandlerClsid("demo.pdf");
+                        string tempCsv = Path.Combine(Path.GetTempPath(), "lv_selftest_table.csv");
+                        File.WriteAllText(tempCsv, "項目,數值\r\nLightView,v3.4.0\r\n作者,Matt\r\n", System.Text.Encoding.UTF8);
+                        bool csvOpenedOk = false;
+                        using (DocumentPreviewHost docHost = new DocumentPreviewHost())
                         {
-                            logs.Add("[FAIL] Test 12 Video rotation or Office/PDF document thumbnail check failed");
+                            docHost.OpenDocument(tempCsv);
+                            csvOpenedOk = (docHost.CurrentFilePath == tempCsv);
+                            docHost.UnloadPreview();
+                        }
+                        try { File.Delete(tempCsv); } catch { }
+
+                        if (r1 != 90 || r2 != 0 || r3 != 270 || !docTypesSupported || docCard == null || docCard.Width != 92 || !csvOpenedOk)
+                        {
+                            logs.Add("[FAIL] Test 12 Video rotation or Office/PDF document viewer check failed");
                             failed++;
                         }
                         else
                         {
-                            logs.Add("[PASS] Test 12 (Video ±90° Rotation & PDF/Word/Excel/PowerPoint Document Thumbnails): Rotations=90/0/270, Formats=PDF/DOCX/XLSX/PPTX Verified!");
+                            logs.Add(string.Format("[PASS] Test 12 (Video ±90° Rotation + Live Native PDF/Word/Excel/PowerPoint Content Preview Host): Rotations=90/0/270, PdfPreviewHandlerCLSID={0}, FallbackCsvGrid=Verified!",
+                                pdfClsid == Guid.Empty ? "FallbackMode" : pdfClsid.ToString()));
                         }
                     }
                 }

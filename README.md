@@ -1,16 +1,16 @@
-# 🌸 LightView 明暗看圖 & 全能影音文件瀏覽套件 (v3.3.0 終極旗艦版)
+# 🌸 LightView 明暗看圖 & 全能影音文件瀏覽套件 (v3.4.0 終極旗艦版)
 
-> **版本號**：`v3.3.0` ｜ **開發及設計者**：**Matt**
+> **版本號**：`v3.4.0` ｜ **開發及設計者**：**Matt**
 
-**LightView v3.3.0** 是一款採用 **Apple Photos / macOS Finder 經典雙欄架構（左側純粹資料夾樹 ＋ 右側自動展開大格縮圖牆）**、**白晝／暗夜雙主題**、**單一綠色 `.exe`（免安裝、零外部依賴）** 的 Windows 終極全能看圖、**PDF / Word / Excel / PowerPoint 文件縮圖預覽**、**影片自動轉正 (`tkhd` 矩陣偵測) 與 ±90° 旋轉播放**、修圖標註馬賽克、桌布排版、多格列印、動態投影片螢幕保護、螢幕錄影 H.264 MP4/GIF 後製與防廣告網頁長截圖旗艦軟體！
+**LightView v3.4.0** 是一款採用 **Apple Photos / macOS Finder 經典雙欄架構（左側純粹資料夾樹 ＋ 右側自動展開大格縮圖牆）**、**內嵌 PDF / Word / Excel / PowerPoint 原生多頁真實內容閱讀器（Windows `IPreviewHandler` ＋ 免安裝 OpenXML/CSV 備援閱讀引擎）**、**白晝／暗夜雙主題**、**單一綠色 `.exe`（免安裝、零外部依賴）** 的 Windows 終極全能看圖、文件預覽、影片自動轉正播放、修圖標註馬賽克、桌布排版、多格列印、動態投影片螢幕保護、螢幕錄影 H.264 MP4/GIF 後製與防廣告網頁長截圖旗艦軟體！
 
 ---
 
 ## 📥 直接下載執行檔 (Direct Download)
 
 無須安裝，直接點擊下方連結即可下載單一獨立執行檔在 Windows 10 / 11 執行：
-* 👉 **[🚀 點此直接下載 `LightView_Apple清新版.exe` (v3.3.0 終極旗艦版)](https://github.com/mic1491/LightView/raw/main/LightView_Apple%E6%B8%85%E6%96%B0%E7%89%88.exe)**
-* 👉 **[📥 點此直接下載 `LightView.exe` (v3.3.0 標準檔名)](https://github.com/mic1491/LightView/raw/main/LightView.exe)**
+* 👉 **[🚀 點此直接下載 `LightView_Apple清新版.exe` (v3.4.0 終極旗艦版)](https://github.com/mic1491/LightView/raw/main/LightView_Apple%E6%B8%85%E6%96%B0%E7%89%88.exe)**
+* 👉 **[📥 點此直接下載 `LightView.exe` (v3.4.0 標準檔名)](https://github.com/mic1491/LightView/raw/main/LightView.exe)**
 * 👉 **[📦 前往 GitHub Releases 正式發行頁下載](https://github.com/mic1491/LightView/releases/latest)**
 
 ---
