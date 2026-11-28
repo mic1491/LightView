@@ -142,10 +142,12 @@ namespace LightView
                     // Verify Dual-Tab Left Sidebar (Thumbnails <-> macOS Folder Tree Browser)
                     FieldInfo fiFolder = typeof(MainForm).GetField("_folderBrowser", BindingFlags.NonPublic | BindingFlags.Instance);
                     FolderBrowserPanel fb = (FolderBrowserPanel)fiFolder.GetValue(form);
+                    leftSidebar.Visible = true;
                     form.SwitchLeftSidebarTab(true);
                     bool folderTabVisible = fb != null && fb.Visible;
                     form.SwitchLeftSidebarTab(false);
                     bool thumbTabRestored = fb != null && !fb.Visible;
+                    leftSidebar.Visible = false;
 
                     if (!cleanDefaultPanels || !openedRight || !closedRightAgain || afterPinBtnCount != baseBtnCount + 2 || !folderTabVisible || !thumbTabRestored)
                     {
