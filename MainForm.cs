@@ -41,13 +41,17 @@ namespace LightView
         // UI Controls
         private Panel _topBar;
         private Panel _leftSidebar;
-        private AppleThumbnailList _lbThumbnails;
         private FolderBrowserPanel _folderBrowser;
-        private AppleButton _btnSideTabThumbs;
-        private AppleButton _btnSideTabFolders;
-        private Label _lblThumbListHeader;
         private Label _lblBatchStatus;
-        private bool _leftShowingFolders = false;
+        private Panel _centerHost;
+        private Panel _viewModeSubBar;
+        private Label _lblCurrentPathBreadcrumb;
+        private AppleButton _btnModeGrid;
+        private AppleButton _btnModeSingle;
+        private AppleSlider _tbGridThumbSize;
+        private AppleThumbnailGrid _thumbGrid;
+        private bool _isGridMode = false;
+        private string _currentFolderPathLoaded = "";
         private Panel _rightPanel;
         private AppleButton _btnToggleRightPanel;
         private AppleButton _btnToggleLeftSidebar;
@@ -110,7 +114,7 @@ namespace LightView
             }
         }
 
-        public const string AppVersion = "v3.2.1";
+        public const string AppVersion = "v3.3.0";
         public const string AppAuthor = "Matt";
 
         private void InitializeComponent()
@@ -137,6 +141,7 @@ namespace LightView
             {
                 _toastText = "";
                 _toastTimer.Stop();
+                if (_thumbGrid != null) _thumbGrid.ToastText = "";
                 _viewerCanvas.Invalidate();
             };
 
@@ -149,7 +154,7 @@ namespace LightView
             // Controls at the back (highest index) are docked FIRST; index 0 is docked LAST.
             // _topBar must be at the very back so it spans the full 100% width of the window without being blocked by _leftSidebar or _rightPanel!
             _topBar.SendToBack();
-            _viewerCanvas.BringToFront();
+            _centerHost.BringToFront();
         }
 
         private void InitCustomizableToolRegistry()
@@ -219,7 +224,7 @@ namespace LightView
                 _openMenu.Show(b, new Point(0, b.Height + 4));
             });
 
-            _btnToggleLeftSidebar = AddCleanToolbarBtn("", AppleIconType.Sidebar, "展開或收合左側「縮圖清單 / 資料夾瀏覽器」側欄 (Tab)", ref xL, y, 36, false, true, AppleTheme.TextPrimary, (s, e) => ToggleSidebar());
+            _btnToggleLeftSidebar = AddCleanToolbarBtn("", AppleIconType.Sidebar, "展開或收合左側「資料夾檔案瀏覽器」側欄 (Tab)", ref xL, y, 36, false, true, AppleTheme.TextPrimary, (s, e) => ToggleSidebar());
             xL += 6;
             AddCleanToolbarBtn("", AppleIconType.ChevronLeft, "上一張 / 上一部 (←)", ref xL, y, 34, false, true, AppleTheme.TextPrimary, (s, e) => NavigatePhoto(-1));
             AddCleanToolbarBtn("", AppleIconType.ChevronRight, "下一張 / 下一部 (→)", ref xL, y, 34, false, true, AppleTheme.TextPrimary, (s, e) => NavigatePhoto(1));
@@ -764,13 +769,15 @@ namespace LightView
 
         private void BuildLeftSidebar()
         {
+            // v3.3.0: Left sidebar is dedicated purely to the macOS Finder Folder Tree Browser!
+            // Clicking any folder immediately displays its Thumbnails Grid Wall in the spacious right workspace!
             _leftSidebar = new Panel
             {
                 Dock = DockStyle.Left,
-                Width = 260,
+                Width = 256,
                 BackColor = AppleTheme.BgSidebar,
                 Padding = new Padding(10, 10, 10, 10),
-                Visible = false // Hidden on clean welcome screen; auto-opens when album loads or toggled via Tab
+                Visible = true // Visible by default so users can browse Desktop / Pictures / Drives right away (toggle anytime via Tab)!
             };
             _leftSidebar.Paint += (s, e) =>
             {
@@ -780,105 +787,32 @@ namespace LightView
                 }
             };
 
-            // Top Apple Segmented Control: [ 🖼️ 縮圖 ] | [ 📂 資料夾 ]
-            Panel segBar = new Panel
-            {
-                Dock = DockStyle.Top,
-                Height = 36,
-                BackColor = Color.Transparent,
-                Padding = new Padding(0, 0, 0, 6)
-            };
-
-            _btnSideTabThumbs = new AppleButton
-            {
-                Text = "🖼️ 縮圖清單",
-                Location = new Point(0, 0),
-                Size = new Size(116, 30),
-                CornerRadius = 8f,
-                IsPrimary = true,
-                BaseColor = AppleTheme.AccentBlue,
-                HoverColor = AppleTheme.AccentBlueHover,
-                Font = new Font("Microsoft JhengHei UI", 8.5f, FontStyle.Bold)
-            };
-            _btnSideTabThumbs.Click += (s, e) => SwitchLeftSidebarTab(false);
-
-            _btnSideTabFolders = new AppleButton
-            {
-                Text = "📂 資料夾樹",
-                Location = new Point(122, 0),
-                Size = new Size(116, 30),
-                CornerRadius = 8f,
-                IsPrimary = false,
-                BaseColor = AppleTheme.BgPill,
-                HoverColor = AppleTheme.BgPillHover,
-                Font = new Font("Microsoft JhengHei UI", 8.5f, FontStyle.Bold)
-            };
-            _btnSideTabFolders.Click += (s, e) => SwitchLeftSidebarTab(true);
-
-            segBar.Controls.Add(_btnSideTabThumbs);
-            segBar.Controls.Add(_btnSideTabFolders);
-
-            _lblThumbListHeader = new Label
-            {
-                Text = "相簿縮圖清單 (Ctrl+A 全選)",
-                Dock = DockStyle.Top,
-                Height = 24,
-                ForeColor = AppleTheme.TextSecondary,
-                Font = new Font("Microsoft JhengHei UI", 8.25f, FontStyle.Bold),
-                TextAlign = ContentAlignment.BottomLeft
-            };
-
             _lblBatchStatus = new Label
             {
-                Text = "尚未載入照片",
+                Text = "點選上方資料夾瀏覽縮圖",
                 Dock = DockStyle.Bottom,
                 Height = 26,
                 ForeColor = AppleTheme.AccentBlue,
-                Font = new Font("Microsoft JhengHei UI", 8.5f, FontStyle.Bold),
+                Font = new Font("Microsoft JhengHei UI", 8.25f, FontStyle.Bold),
                 TextAlign = ContentAlignment.MiddleLeft
             };
 
-            _lbThumbnails = new AppleThumbnailList
-            {
-                Dock = DockStyle.Fill,
-                BackColor = AppleTheme.BgSidebar,
-                ForeColor = AppleTheme.TextPrimary,
-                ItemHeight = 62
-            };
-            _lbThumbnails.SelectionChanged += LbThumbnails_SelectionChanged;
-            _lbThumbnails.ItemClicked += (s, idx) =>
-            {
-                if (!_suppressSliderEvents && idx >= 0 && idx != _currentIndex)
-                {
-                    SelectPhoto(idx, false);
-                }
-            };
-            _lbThumbnails.ViewportChanged += (s, e) =>
-            {
-                StartBackgroundThumbnailLoading();
-            };
-
-            // macOS Finder-Style Lazy-Loading Folder Tree Browser
-            _folderBrowser = new FolderBrowserPanel
-            {
-                Visible = false
-            };
+            _folderBrowser = new FolderBrowserPanel();
             _folderBrowser.FolderSelected += (s, dirPath) =>
             {
                 bool usedSubfolders;
-                LoadFolder(dirPath, null, out usedSubfolders);
+                LoadFolder(dirPath, null, true, out usedSubfolders);
                 string folderName = Path.GetFileName(dirPath.TrimEnd('\\'));
                 if (string.IsNullOrEmpty(folderName)) folderName = dirPath;
                 if (usedSubfolders)
-                    ShowToast(string.Format("📂 「{0}」第一層無直接檔案，已自動深入子資料夾載入 {1} 個項目！", folderName, _photos.Count));
+                    ShowToast(string.Format("📂 已自動載入「{0}」子資料夾內的 {1} 個項目（雙擊縮圖放大檢視）", folderName, _photos.Count));
                 else
-                    ShowToast(string.Format("📂 已載入「{0}」(共 {1} 個檔案，含圖片/影片/PDF/Office)", folderName, _photos.Count));
+                    ShowToast(string.Format("📂 「{0}」共 {1} 個項目（雙擊任意縮圖進入大圖/播放）", folderName, _photos.Count));
             };
             _folderBrowser.FolderDoubleClicked += (s, dirPath) =>
             {
                 bool usedSub;
-                LoadFolder(dirPath, null, out usedSub);
-                if (_photos.Count > 0) SwitchLeftSidebarTab(false);
+                LoadFolder(dirPath, null, true, out usedSub);
             };
             _folderBrowser.SetAsScreensaverFolderRequested += (s, dirPath) =>
             {
@@ -888,35 +822,12 @@ namespace LightView
                 }
             };
 
-            _leftSidebar.Controls.Add(_lbThumbnails);
             _leftSidebar.Controls.Add(_folderBrowser);
-            _leftSidebar.Controls.Add(_lblThumbListHeader);
-            _leftSidebar.Controls.Add(segBar);
             _leftSidebar.Controls.Add(_lblBatchStatus);
             this.Controls.Add(_leftSidebar);
         }
 
-        public void SwitchLeftSidebarTab(bool showFolders)
-        {
-            _leftShowingFolders = showFolders;
-            _lbThumbnails.Visible = !showFolders;
-            _lblThumbListHeader.Visible = !showFolders;
-            _folderBrowser.Visible = showFolders;
-
-            _btnSideTabThumbs.IsPrimary = !showFolders;
-            _btnSideTabThumbs.BaseColor = !showFolders ? AppleTheme.AccentBlue : AppleTheme.BgPill;
-            _btnSideTabThumbs.HoverColor = !showFolders ? AppleTheme.AccentBlueHover : AppleTheme.BgPillHover;
-            _btnSideTabThumbs.ForeColor = AppleTheme.TextPrimary;
-            _btnSideTabThumbs.Invalidate();
-
-            _btnSideTabFolders.IsPrimary = showFolders;
-            _btnSideTabFolders.BaseColor = showFolders ? AppleTheme.AccentBlue : AppleTheme.BgPill;
-            _btnSideTabFolders.HoverColor = showFolders ? AppleTheme.AccentBlueHover : AppleTheme.BgPillHover;
-            _btnSideTabFolders.ForeColor = AppleTheme.TextPrimary;
-            _btnSideTabFolders.Invalidate();
-        }
-
-        private void LbThumbnails_SelectionChanged(object sender, EventArgs e)
+        private void ThumbGrid_SelectionChanged(object sender, EventArgs e)
         {
             if (_suppressSliderEvents) return;
             int selCount = 0;
@@ -926,9 +837,9 @@ namespace LightView
             }
 
             if (selCount > 1)
-                _lblBatchStatus.Text = string.Format("已選取 {0} 張，調整會同時套用", selCount);
+                _lblBatchStatus.Text = string.Format("已選取 {0} 項 (可批次列印/匯出/調光)", selCount);
             else
-                _lblBatchStatus.Text = string.Format("共 {0} 張照片", _photos.Count);
+                _lblBatchStatus.Text = string.Format("共 {0} 個檔案", _photos.Count);
         }
 
         private void BuildRightPanel()
@@ -1140,7 +1051,7 @@ namespace LightView
 
             Label lblAuthor = new Label
             {
-                Text = "LightView v1.6.0  ·  開發者 Matt",
+                Text = "LightView " + AppVersion + "  ·  開發及設計者：" + AppAuthor,
                 Location = new Point(14, y),
                 Size = new Size(248, 20),
                 ForeColor = AppleTheme.TextSecondary,
@@ -1202,6 +1113,135 @@ namespace LightView
 
         private void BuildCenterCanvas()
         {
+            _centerHost = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = AppleTheme.BgCanvas
+            };
+
+            // View-Mode Sub-Bar (Path Breadcrumb + [⊞ 縮圖牆 | 🖼️ 大圖檢視] Segmented Switch + Thumbnail Size Slider)
+            _viewModeSubBar = new Panel
+            {
+                Dock = DockStyle.Top,
+                Height = 40,
+                BackColor = AppleTheme.BgHeader,
+                Padding = new Padding(12, 5, 12, 5),
+                Visible = false
+            };
+            _viewModeSubBar.Paint += (s, e) =>
+            {
+                using (Pen p = new Pen(AppleTheme.BorderSubtle, 1f))
+                {
+                    e.Graphics.DrawLine(p, 0, _viewModeSubBar.Height - 1, _viewModeSubBar.Width, _viewModeSubBar.Height - 1);
+                }
+            };
+
+            _lblCurrentPathBreadcrumb = new Label
+            {
+                Text = "📂 尚未選擇資料夾",
+                Dock = DockStyle.Fill,
+                AutoEllipsis = true,
+                ForeColor = AppleTheme.TextPrimary,
+                Font = new Font("Microsoft JhengHei UI", 8.75f, FontStyle.Bold),
+                TextAlign = ContentAlignment.MiddleLeft
+            };
+
+            Panel subRightControls = new Panel
+            {
+                Dock = DockStyle.Right,
+                Width = 312,
+                BackColor = Color.Transparent
+            };
+
+            _tbGridThumbSize = new AppleSlider
+            {
+                Location = new Point(2, 4),
+                Size = new Size(106, 22),
+                Minimum = 100,
+                Maximum = 240,
+                Value = 156,
+                Visible = true
+            };
+            _tbGridThumbSize.ValueChanged += (s, e) =>
+            {
+                if (_thumbGrid != null)
+                {
+                    _thumbGrid.ThumbSize = _tbGridThumbSize.Value;
+                }
+            };
+            new ToolTip().SetToolTip(_tbGridThumbSize, "滑動調整右側縮圖卡片大小");
+
+            _btnModeGrid = new AppleButton
+            {
+                Text = "⊞ 縮圖牆",
+                Location = new Point(116, 1),
+                Size = new Size(92, 28),
+                CornerRadius = 8f,
+                Font = new Font("Microsoft JhengHei UI", 8.5f, FontStyle.Bold)
+            };
+            _btnModeGrid.Click += (s, e) => SetCenterViewMode(true);
+            new ToolTip().SetToolTip(_btnModeGrid, "切換至大格縮圖瀏覽牆 (在檢視大圖時按 Esc 亦可返回)");
+
+            _btnModeSingle = new AppleButton
+            {
+                Text = "🖼️ 大圖檢視",
+                Location = new Point(214, 1),
+                Size = new Size(96, 28),
+                CornerRadius = 8f,
+                Font = new Font("Microsoft JhengHei UI", 8.5f, FontStyle.Bold)
+            };
+            _btnModeSingle.Click += (s, e) => SetCenterViewMode(false);
+            new ToolTip().SetToolTip(_btnModeSingle, "進入單張照片大圖檢視 / 影片播放模式");
+
+            subRightControls.Controls.Add(_tbGridThumbSize);
+            subRightControls.Controls.Add(_btnModeGrid);
+            subRightControls.Controls.Add(_btnModeSingle);
+
+            _viewModeSubBar.Controls.Add(_lblCurrentPathBreadcrumb);
+            _viewModeSubBar.Controls.Add(subRightControls);
+
+            // Large-Card Virtualized Thumbnail Grid Wall (Apple Photos / ACDSee Style)
+            _thumbGrid = new AppleThumbnailGrid
+            {
+                Dock = DockStyle.Fill,
+                Visible = false
+            };
+            _thumbGrid.SelectionChanged += ThumbGrid_SelectionChanged;
+            _thumbGrid.ItemSelected += (s, idx) =>
+            {
+                if (idx >= 0 && idx < _photos.Count)
+                {
+                    _currentIndex = idx;
+                    UpdateWindowTitleAndInfo();
+                }
+            };
+            _thumbGrid.ItemDoubleClicked += (s, idx) =>
+            {
+                if (idx >= 0 && idx < _photos.Count)
+                {
+                    _currentIndex = idx;
+                    SetCenterViewMode(false);
+                }
+            };
+            _thumbGrid.ViewportChanged += (s, e) => StartBackgroundThumbnailLoading();
+
+            ContextMenuStrip gridCms = new ContextMenuStrip { Renderer = new AppleMenuRenderer(), ShowImageMargin = false, BackColor = Color.White };
+            AddAppleMenuItem(gridCms, "🖼️ 放大檢視 / 播放此項目 (雙擊或 Enter)", (s, e) =>
+            {
+                if (_currentIndex >= 0 && _currentIndex < _photos.Count) SetCenterViewMode(false);
+            });
+            AddAppleMenuItem(gridCms, "▶ 從此張開始播放蘋果動態投影片 (Shift+F5)", (s, e) => StartSlideshowFromCurrentPhoto());
+            gridCms.Items.Add(new ToolStripSeparator());
+            AddAppleMenuItem(gridCms, "🖨️ 多版面相片列印 (Ctrl+P)…", (s, e) => PrintCurrentPhoto());
+            AddAppleMenuItem(gridCms, "💾 批次匯出 / 轉小檔 (Ctrl+E)…", (s, e) => OpenExportDialog(false));
+            AddAppleMenuItem(gridCms, "📄 轉成 PDF 檔案 (Ctrl+Shift+P)…", (s, e) => OpenPdfDialog());
+            AddAppleMenuItem(gridCms, "🎞️ 多張照片合成動態 GIF…", (s, e) => OpenGifMakerDialog());
+            AddAppleMenuItem(gridCms, "💧 批次浮水印 / 批次重新命名…", (s, e) => OpenWatermarkAndRenameDialog());
+            gridCms.Items.Add(new ToolStripSeparator());
+            AddAppleMenuItem(gridCms, "📂 在檔案總管中顯示", (s, e) => ShowInExplorer());
+            AddAppleMenuItem(gridCms, "🗑️ 移到資源回收筒 (Del)", (s, e) => DeleteCurrentPhoto());
+            _thumbGrid.ContextMenuStrip = gridCms;
+
             _viewerCanvas = new DoubleBufferedPanel
             {
                 Dock = DockStyle.Fill,
@@ -1225,6 +1265,8 @@ namespace LightView
             BuildMediaPlayerAndControlBar();
 
             ContextMenuStrip cms = new ContextMenuStrip();
+            cms.Items.Add("⊞ 返回縮圖牆瀏覽 (Esc)", null, (s, e) => SetCenterViewMode(true));
+            cms.Items.Add(new ToolStripSeparator());
             cms.Items.Add("🖼️ 設為桌布 / 蘋果主畫面置中排版 (W)…", null, (s, e) => OpenWallpaperStudio());
             cms.Items.Add("⚡ 一鍵置中設為目前電腦桌布", null, (s, e) => QuickSetCenteredDesktopWallpaper());
             cms.Items.Add("✂️ 螢幕截圖 & 網頁自動捲動長截圖 (Ctrl+Shift+S)…", null, (s, e) => OpenScreenshotCenterDialog());
@@ -1253,8 +1295,86 @@ namespace LightView
             cms.Items.Add("🗑️ 移到資源回收筒 (Del)", null, (s, e) => DeleteCurrentPhoto());
             _viewerCanvas.ContextMenuStrip = cms;
 
-            this.Controls.Add(_viewerCanvas);
+            _centerHost.Controls.Add(_thumbGrid);
+            _centerHost.Controls.Add(_viewerCanvas);
+            _centerHost.Controls.Add(_viewModeSubBar);
+            _viewModeSubBar.SendToBack();
             _viewerCanvas.BringToFront();
+
+            this.Controls.Add(_centerHost);
+            _centerHost.BringToFront();
+        }
+
+        public void SetCenterViewMode(bool showGrid)
+        {
+            _isGridMode = showGrid;
+            if (_viewModeSubBar != null)
+            {
+                _viewModeSubBar.Visible = !_isFullScreen && (_photos.Count > 0 || !string.IsNullOrEmpty(_currentFolderPathLoaded));
+            }
+
+            if (_btnModeGrid != null && _btnModeSingle != null)
+            {
+                _btnModeGrid.IsPrimary = showGrid;
+                _btnModeGrid.BaseColor = showGrid ? AppleTheme.AccentBlue : AppleTheme.BgPill;
+                _btnModeGrid.HoverColor = showGrid ? AppleTheme.AccentBlueHover : AppleTheme.BgPillHover;
+                _btnModeGrid.ForeColor = showGrid ? Color.White : AppleTheme.TextPrimary;
+                _btnModeGrid.Invalidate();
+
+                _btnModeSingle.IsPrimary = !showGrid;
+                _btnModeSingle.BaseColor = !showGrid ? AppleTheme.AccentBlue : AppleTheme.BgPill;
+                _btnModeSingle.HoverColor = !showGrid ? AppleTheme.AccentBlueHover : AppleTheme.BgPillHover;
+                _btnModeSingle.ForeColor = !showGrid ? Color.White : AppleTheme.TextPrimary;
+                _btnModeSingle.Invalidate();
+            }
+
+            if (_tbGridThumbSize != null)
+                _tbGridThumbSize.Visible = showGrid;
+
+            if (showGrid)
+            {
+                if (_mediaPlayer != null && _mediaPlayer.Visible)
+                {
+                    _mediaPlayer.StopPlayback();
+                    _mediaPlayer.Visible = false;
+                    _mediaControlBar.Visible = false;
+                }
+                _viewerCanvas.Visible = false;
+                _thumbGrid.Visible = true;
+                _thumbGrid.BringToFront();
+                UpdateBreadcrumbText();
+                _thumbGrid.Invalidate();
+                StartBackgroundThumbnailLoading();
+            }
+            else
+            {
+                _thumbGrid.Visible = false;
+                _viewerCanvas.Visible = true;
+                _viewerCanvas.BringToFront();
+                UpdateBreadcrumbText();
+                if (_photos.Count > 0)
+                {
+                    if (_currentIndex < 0 || _currentIndex >= _photos.Count)
+                        _currentIndex = 0;
+                    SelectPhoto(_currentIndex, false);
+                }
+                else
+                {
+                    _viewerCanvas.Invalidate();
+                }
+            }
+        }
+
+        private void UpdateBreadcrumbText()
+        {
+            if (_lblCurrentPathBreadcrumb == null) return;
+            string dirLabel = string.IsNullOrEmpty(_currentFolderPathLoaded) ? "目前清單" : _currentFolderPathLoaded;
+            if (_isGridMode)
+                _lblCurrentPathBreadcrumb.Text = string.Format("📂 {0}   ·   共 {1} 個項目（雙擊縮圖放大 / 拖曳右側滑桿調大小）", dirLabel, _photos.Count);
+            else if (_currentIndex >= 0 && _currentIndex < _photos.Count)
+                _lblCurrentPathBreadcrumb.Text = string.Format("🖼️ {0}   ({1} / {2})   ·   按 Esc 或點「⊞ 縮圖牆」返回瀏覽", _photos[_currentIndex].FileName, _currentIndex + 1, _photos.Count);
+            else
+                _lblCurrentPathBreadcrumb.Text = "📂 " + dirLabel;
         }
 
         private void BuildMediaPlayerAndControlBar()
@@ -1568,10 +1688,12 @@ namespace LightView
             List<PhotoItem> discItems = DiscNavigator.LoadDiscItems(discPath, out desc);
             if (discItems.Count > 0)
             {
+                _currentFolderPathLoaded = discPath;
                 _photos.Clear();
                 _photos.AddRange(discItems);
+                _currentIndex = 0;
                 RefreshThumbnailList();
-                SelectPhoto(0, true);
+                SetCenterViewMode(false);
                 ShowToast("💿 已載入 " + desc);
             }
             else
@@ -1583,14 +1705,15 @@ namespace LightView
         private void LoadFolder(string folderPath, string targetFile)
         {
             bool dummy;
-            LoadFolder(folderPath, targetFile, out dummy);
+            LoadFolder(folderPath, targetFile, string.IsNullOrEmpty(targetFile), out dummy);
         }
 
-        private void LoadFolder(string folderPath, string targetFile, out bool loadedFromSubfolders)
+        private void LoadFolder(string folderPath, string targetFile, bool openInGridMode, out bool loadedFromSubfolders)
         {
             loadedFromSubfolders = false;
             try
             {
+                _currentFolderPathLoaded = folderPath;
                 string[] files = Directory.GetFiles(folderPath);
                 Array.Sort(files, StringComparer.OrdinalIgnoreCase);
 
@@ -1619,18 +1742,32 @@ namespace LightView
                     }
                 }
 
+                _currentIndex = (_photos.Count > 0) ? selectIdx : -1;
+                if (_currentIndex >= 0 && _currentIndex < _photos.Count)
+                    _photos[_currentIndex].Selected = true;
+
                 RefreshThumbnailList();
-                if (_photos.Count > 1 && !_leftSidebar.Visible && !_isFullScreen)
+
+                if (openInGridMode)
                 {
-                    _leftSidebar.Visible = true;
-                }
-                if (_photos.Count > 0)
-                {
-                    SelectPhoto(selectIdx, true);
+                    // Folder-First Apple Photos / ACDSee Experience: clicking a folder immediately shows the spacious Thumbnail Grid Wall on the right!
+                    SetCenterViewMode(true);
+                    if (_photos.Count > 0)
+                        UpdateWindowTitleAndInfo();
+                    else
+                        this.Text = Path.GetFileName(folderPath.TrimEnd('\\')) + "  —  LightView " + AppVersion + " · " + AppAuthor;
                 }
                 else
                 {
-                    ClearCurrentPhoto();
+                    if (_photos.Count > 0)
+                    {
+                        SetCenterViewMode(false);
+                    }
+                    else
+                    {
+                        SetCenterViewMode(true);
+                        ClearCurrentPhoto();
+                    }
                 }
             }
             catch (Exception ex)
@@ -1679,8 +1816,8 @@ namespace LightView
         private void RefreshThumbnailList()
         {
             _suppressSliderEvents = true;
-            _lbThumbnails.SetItems(_photos, _currentIndex);
-            _lblBatchStatus.Text = string.Format("共 {0} 張照片", _photos.Count);
+            _thumbGrid.SetItems(_photos, _currentIndex);
+            _lblBatchStatus.Text = string.Format("共 {0} 個檔案", _photos.Count);
             _suppressSliderEvents = false;
 
             StartBackgroundThumbnailLoading();
@@ -1690,8 +1827,8 @@ namespace LightView
         {
             int gen = ++_thumbLoadGeneration;
             List<PhotoItem> snapshot = new List<PhotoItem>(_photos);
-            int firstVis = Math.Max(0, _lbThumbnails.FirstVisibleIndex);
-            int lastVis = Math.Min(snapshot.Count - 1, _lbThumbnails.LastVisibleIndex);
+            int firstVis = Math.Max(0, _thumbGrid.FirstVisibleIndex);
+            int lastVis = Math.Min(snapshot.Count - 1, _thumbGrid.LastVisibleIndex);
 
             ThreadPool.QueueUserWorkItem(state =>
             {
@@ -1710,13 +1847,13 @@ namespace LightView
                     }
                 }
 
-                if (anyVisibleLoaded && gen == _thumbLoadGeneration && !this.IsDisposed && _lbThumbnails.IsHandleCreated)
+                if (anyVisibleLoaded && gen == _thumbLoadGeneration && !this.IsDisposed && _thumbGrid.IsHandleCreated)
                 {
                     try
                     {
-                        _lbThumbnails.BeginInvoke((Action)(() =>
+                        _thumbGrid.BeginInvoke((Action)(() =>
                         {
-                            if (!this.IsDisposed) _lbThumbnails.Invalidate();
+                            if (!this.IsDisposed) _thumbGrid.Invalidate();
                         }));
                     }
                     catch { }
@@ -1739,13 +1876,13 @@ namespace LightView
                         {
                             lastUiTick = now;
                             pendingUpdates = 0;
-                            if (gen == _thumbLoadGeneration && !this.IsDisposed && _lbThumbnails.IsHandleCreated)
+                            if (gen == _thumbLoadGeneration && !this.IsDisposed && _thumbGrid.IsHandleCreated)
                             {
                                 try
                                 {
-                                    _lbThumbnails.BeginInvoke((Action)(() =>
+                                    _thumbGrid.BeginInvoke((Action)(() =>
                                     {
-                                        if (!this.IsDisposed) _lbThumbnails.Invalidate();
+                                        if (!this.IsDisposed) _thumbGrid.Invalidate();
                                     }));
                                 }
                                 catch { }
@@ -1754,13 +1891,13 @@ namespace LightView
                     }
                 }
 
-                if (pendingUpdates > 0 && gen == _thumbLoadGeneration && !this.IsDisposed && _lbThumbnails.IsHandleCreated)
+                if (pendingUpdates > 0 && gen == _thumbLoadGeneration && !this.IsDisposed && _thumbGrid.IsHandleCreated)
                 {
                     try
                     {
-                        _lbThumbnails.BeginInvoke((Action)(() =>
+                        _thumbGrid.BeginInvoke((Action)(() =>
                         {
-                            if (!this.IsDisposed) _lbThumbnails.Invalidate();
+                            if (!this.IsDisposed) _thumbGrid.Invalidate();
                         }));
                     }
                     catch { }
@@ -1779,12 +1916,12 @@ namespace LightView
                 _suppressSliderEvents = true;
                 for (int i = 0; i < _photos.Count; i++)
                     _photos[i].Selected = (i == _currentIndex);
-                _lbThumbnails.CurrentIndex = _currentIndex;
+                _thumbGrid.CurrentIndex = _currentIndex;
                 _suppressSliderEvents = false;
             }
             else
             {
-                _lbThumbnails.CurrentIndex = _currentIndex;
+                _thumbGrid.CurrentIndex = _currentIndex;
             }
 
             if ( item.IsMedia )
@@ -1806,8 +1943,9 @@ namespace LightView
                 _mediaPlayer.OpenAndPlay(item);
 
                 UpdateWindowTitleAndInfo();
+                UpdateBreadcrumbText();
                 UpdateMediaControlBarState();
-                _lbThumbnails.Invalidate();
+                _thumbGrid.Invalidate();
                 return;
             }
 
@@ -1834,8 +1972,9 @@ namespace LightView
                 _zoom = 1.0f;
                 _panOffset = PointF.Empty;
                 UpdateWindowTitleAndInfo();
+                UpdateBreadcrumbText();
                 _viewerCanvas.Invalidate();
-                _lbThumbnails.Invalidate();
+                _thumbGrid.Invalidate();
                 return;
             }
 
@@ -1873,7 +2012,7 @@ namespace LightView
 
                 if (item.RawThumbnail == null && _displayRawBitmap != null)
                 {
-                    item.RawThumbnail = ImageProcessor.CreateCenterCropThumbnail(_displayRawBitmap, 92, 92);
+                    item.RawThumbnail = ImageProcessor.CreateCenterCropThumbnail(_displayRawBitmap, 180, 180);
                     item.UpdateAdjustedThumbnail();
                 }
 
@@ -1883,7 +2022,8 @@ namespace LightView
                 SyncSlidersFromPhoto(item.Adjustment);
                 RebuildAdjustedBitmap();
                 UpdateWindowTitleAndInfo();
-                _lbThumbnails.Invalidate();
+                UpdateBreadcrumbText();
+                _thumbGrid.Invalidate();
             }
             catch (Exception ex)
             {
@@ -1944,7 +2084,7 @@ namespace LightView
             }
 
             RebuildAdjustedBitmap();
-            _lbThumbnails.Invalidate();
+            _thumbGrid.Invalidate();
         }
 
         private List<PhotoItem> GetTargetPhotosForAdjustment()
@@ -2284,6 +2424,7 @@ namespace LightView
             _toastText = message;
             _toastTimer.Stop();
             _toastTimer.Start();
+            if (_thumbGrid != null) _thumbGrid.ToastText = message;
             _viewerCanvas.Invalidate();
         }
 
@@ -2310,6 +2451,10 @@ namespace LightView
                 return;
             }
 
+            if (_currentAdjustedBitmap == null && _currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsImage)
+            {
+                SelectPhoto(_currentIndex, false);
+            }
             if (_currentAdjustedBitmap == null || _currentIndex < 0)
             {
                 OpenFilesDialog();
@@ -2347,6 +2492,10 @@ namespace LightView
                 }
             }
 
+            if (_currentAdjustedBitmap == null && _currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsImage)
+            {
+                SelectPhoto(_currentIndex, false);
+            }
             if (_currentAdjustedBitmap == null || _currentIndex < 0)
             {
                 OpenFilesDialog();
@@ -2385,7 +2534,21 @@ namespace LightView
         {
             if (_photos.Count == 0) return;
             int next = (_currentIndex + delta + _photos.Count) % _photos.Count;
-            SelectPhoto(next, true);
+            if (_isGridMode)
+            {
+                _currentIndex = next;
+                _suppressSliderEvents = true;
+                for (int i = 0; i < _photos.Count; i++)
+                    _photos[i].Selected = (i == _currentIndex);
+                _thumbGrid.CurrentIndex = _currentIndex;
+                _suppressSliderEvents = false;
+                UpdateWindowTitleAndInfo();
+                _thumbGrid.Invalidate();
+            }
+            else
+            {
+                SelectPhoto(next, true);
+            }
         }
 
         private void AutoOrientCurrentVideoAction()
@@ -2425,11 +2588,15 @@ namespace LightView
             }
             RebuildAdjustedBitmap();
             UpdateWindowTitleAndInfo();
-            _lbThumbnails.Invalidate();
+            _thumbGrid.Invalidate();
         }
 
         private void RunAutoExposure()
         {
+            if (_currentIndex >= 0 && _currentIndex < _photos.Count && _currentRawBitmap == null && _photos[_currentIndex].IsImage)
+            {
+                SelectPhoto(_currentIndex, false);
+            }
             if (_currentIndex < 0 || _currentRawBitmap == null) return;
             List<PhotoItem> targets = GetTargetPhotosForAdjustment();
             if (targets.Count == 1)
@@ -2445,6 +2612,7 @@ namespace LightView
             {
                 foreach (PhotoItem p in targets)
                 {
+                    if (!p.IsImage) continue;
                     using (Bitmap bmp = ImageProcessor.LoadBitmapUnlocked(p.FilePath))
                     {
                         ImageProcessor.AutoExposure(bmp, p.Adjustment);
@@ -2456,7 +2624,7 @@ namespace LightView
                 RebuildAdjustedBitmap();
                 ShowToast(string.Format("✨ 已自動最佳化 {0} 張照片的曝光", targets.Count));
             }
-            _lbThumbnails.Invalidate();
+            _thumbGrid.Invalidate();
         }
 
         private void StepExposure(int step)
@@ -2480,7 +2648,7 @@ namespace LightView
             }
             SyncSlidersFromPhoto(_photos[_currentIndex].Adjustment);
             RebuildAdjustedBitmap();
-            _lbThumbnails.Invalidate();
+            _thumbGrid.Invalidate();
             ShowToast("已重設調整");
         }
 
@@ -2503,7 +2671,7 @@ namespace LightView
             }
             SyncSlidersFromPhoto(_photos[_currentIndex].Adjustment);
             RebuildAdjustedBitmap();
-            _lbThumbnails.Invalidate();
+            _thumbGrid.Invalidate();
             ShowToast(targets.Count > 1 ? string.Format("已套用到 {0} 張照片", targets.Count) : "已套用到目前照片");
         }
 
@@ -2527,11 +2695,13 @@ namespace LightView
                     }
                     else
                     {
+                        _currentFolderPathLoaded = Path.GetDirectoryName(ofd.FileNames[0]);
                         _photos.Clear();
                         foreach (string f in ofd.FileNames)
                             if (ImageProcessor.IsSupportedFile(f)) _photos.Add(new PhotoItem(f));
+                        _currentIndex = (_photos.Count > 0) ? 0 : -1;
                         RefreshThumbnailList();
-                        if (_photos.Count > 0) SelectPhoto(0, true);
+                        if (_photos.Count > 0) SetCenterViewMode(true);
                     }
                 }
             }
@@ -2773,9 +2943,12 @@ namespace LightView
             this.ForeColor = AppleTheme.TextPrimary;
             _topBar.BackColor = AppleTheme.BgHeader;
             _leftSidebar.BackColor = AppleTheme.BgSidebar;
-            _lbThumbnails.BackColor = AppleTheme.BgSidebar;
             if (_folderBrowser != null) _folderBrowser.ApplyTheme();
-            SwitchLeftSidebarTab(_leftShowingFolders);
+            if (_centerHost != null) _centerHost.BackColor = AppleTheme.BgCanvas;
+            if (_viewModeSubBar != null) _viewModeSubBar.BackColor = AppleTheme.BgHeader;
+            if (_lblCurrentPathBreadcrumb != null) _lblCurrentPathBreadcrumb.ForeColor = AppleTheme.TextPrimary;
+            if (_thumbGrid != null) _thumbGrid.BackColor = AppleTheme.BgCanvas;
+            SetCenterViewMode(_isGridMode);
             _rightPanel.BackColor = AppleTheme.BgHeader;
             _viewerCanvas.BackColor = AppleTheme.BgCanvas;
 
@@ -2798,7 +2971,8 @@ namespace LightView
             }
             _topBar.Invalidate();
             _leftSidebar.Invalidate();
-            _lbThumbnails.Invalidate();
+            if (_viewModeSubBar != null) _viewModeSubBar.Invalidate();
+            if (_thumbGrid != null) _thumbGrid.Invalidate();
             _rightPanel.Invalidate();
             _viewerCanvas.Invalidate();
         }
@@ -2809,6 +2983,10 @@ namespace LightView
             {
                 try { Process.Start(_photos[_currentIndex].FilePath); } catch { }
                 return;
+            }
+            if (_currentAdjustedBitmap == null && _currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsImage)
+            {
+                SelectPhoto(_currentIndex, false);
             }
             if (_currentAdjustedBitmap == null || _currentIndex < 0)
             {
@@ -3005,15 +3183,22 @@ namespace LightView
             {
                 FileSystem.DeleteFile(item.FilePath, UIOption.OnlyErrorDialogs, RecycleOption.SendToRecycleBin);
                 _photos.RemoveAt(_currentIndex);
-                RefreshThumbnailList();
                 if (_photos.Count > 0)
                 {
                     int next = Math.Min(_currentIndex, _photos.Count - 1);
-                    SelectPhoto(next, true);
+                    _currentIndex = next;
+                    RefreshThumbnailList();
+                    if (!_isGridMode)
+                        SelectPhoto(next, true);
+                    else
+                        UpdateBreadcrumbText();
                 }
                 else
                 {
+                    _currentIndex = -1;
+                    RefreshThumbnailList();
                     ClearCurrentPhoto();
+                    UpdateBreadcrumbText();
                 }
                 ShowToast("已移到資源回收筒");
             }
@@ -3025,17 +3210,7 @@ namespace LightView
 
         private void ToggleSidebar()
         {
-            if (!_leftSidebar.Visible)
-            {
-                // If user opens sidebar when no photos are loaded yet, jump straight to Folder Browser tab so they can browse immediately!
-                if (_photos.Count == 0)
-                    SwitchLeftSidebarTab(true);
-                _leftSidebar.Visible = true;
-            }
-            else
-            {
-                _leftSidebar.Visible = false;
-            }
+            _leftSidebar.Visible = !_leftSidebar.Visible;
         }
 
         private void ToggleRightPanel()
@@ -3080,6 +3255,7 @@ namespace LightView
                 _prevLeftVisibleBeforeFs = _leftSidebar.Visible;
                 _prevRightVisibleBeforeFs = _rightPanel.Visible;
                 _topBar.Visible = false;
+                if (_viewModeSubBar != null) _viewModeSubBar.Visible = false;
                 _leftSidebar.Visible = false;
                 _rightPanel.Visible = false;
                 this.FormBorderStyle = FormBorderStyle.None;
@@ -3088,6 +3264,7 @@ namespace LightView
             else
             {
                 _topBar.Visible = true;
+                if (_viewModeSubBar != null) _viewModeSubBar.Visible = (_photos.Count > 0 || !string.IsNullOrEmpty(_currentFolderPathLoaded));
                 _leftSidebar.Visible = _prevLeftVisibleBeforeFs;
                 _rightPanel.Visible = _prevRightVisibleBeforeFs;
                 this.FormBorderStyle = _prevBorderStyle;
@@ -3212,7 +3389,14 @@ namespace LightView
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
         {
-            bool isMedia = (_currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsMedia);
+            // Allow native arrow-key navigation inside the Left Folder Tree Browser when it has focus!
+            if (_folderBrowser != null && _folderBrowser.ContainsFocus &&
+                (keyData == Keys.Left || keyData == Keys.Right || keyData == Keys.Up || keyData == Keys.Down || keyData == Keys.Enter))
+            {
+                return base.ProcessCmdKey(ref msg, keyData);
+            }
+
+            bool isMedia = (!_isGridMode && _currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsMedia);
 
             if (keyData == (Keys.Shift | Keys.Left) && isMedia)
             {
@@ -3309,10 +3493,10 @@ namespace LightView
                     {
                         _photos[i].Selected = true;
                     }
-                    _lbThumbnails.Invalidate();
+                    _thumbGrid.Invalidate();
                     _suppressSliderEvents = false;
-                    _lblBatchStatus.Text = string.Format("已選取 {0} 張，調整會同時套用", _photos.Count);
-                    ShowToast(string.Format("已全選 {0} 張照片", _photos.Count));
+                    _lblBatchStatus.Text = string.Format("已選取 {0} 項 (可批次列印/匯出/調光)", _photos.Count);
+                    ShowToast(string.Format("已全選 {0} 個項目", _photos.Count));
                 }
                 e.Handled = true;
             }
@@ -3361,7 +3545,12 @@ namespace LightView
                 RunAutoExposure();
                 e.Handled = true;
             }
-            else if (e.KeyCode == Keys.Enter && _currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsDocument)
+            else if (e.KeyCode == Keys.Enter && _isGridMode && _currentIndex >= 0 && _currentIndex < _photos.Count)
+            {
+                SetCenterViewMode(false);
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.Enter && !_isGridMode && _currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsDocument)
             {
                 try { Process.Start(_photos[_currentIndex].FilePath); } catch { }
                 e.Handled = true;
@@ -3400,6 +3589,11 @@ namespace LightView
             else if (e.KeyCode == Keys.F11 || (e.KeyCode == Keys.Escape && _isFullScreen))
             {
                 ToggleFullScreen();
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.Escape && !_isFullScreen && !_isGridMode && _photos.Count > 0)
+            {
+                SetCenterViewMode(true);
                 e.Handled = true;
             }
             else if (e.KeyCode == Keys.Tab)

@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("開發及設計者：Matt")]
 [assembly: AssemblyProduct("LightView")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Matt. All rights reserved.")]
-[assembly: AssemblyVersion("3.2.1.0")]
-[assembly: AssemblyFileVersion("3.2.1.0")]
+[assembly: AssemblyVersion("3.3.0.0")]
+[assembly: AssemblyFileVersion("3.3.0.0")]
 
 namespace LightView
 {
@@ -120,7 +120,8 @@ namespace LightView
                     Panel leftSidebar = (Panel)fiLeft.GetValue(form);
                     Panel rightPanel = (Panel)fiRight.GetValue(form);
 
-                    bool cleanDefaultPanels = (!leftSidebar.Visible && !rightPanel.Visible && topBar.Height == 54);
+                    // v3.3.0: Left Folder Tree Sidebar is primary (visible by default), Right Tone Drawer hidden by default!
+                    bool cleanDefaultPanels = (leftSidebar.Visible && !rightPanel.Visible && topBar.Height == 54);
                     MethodInfo miToggleRight = typeof(MainForm).GetMethod("ToggleRightPanel", BindingFlags.NonPublic | BindingFlags.Instance);
                     miToggleRight.Invoke(form, null);
                     bool openedRight = rightPanel.Visible;
@@ -139,24 +140,30 @@ namespace LightView
                     int afterPinBtnCount = 0;
                     foreach (Control c in topBar.Controls) if (c is AppleButton && c.Visible) afterPinBtnCount++;
 
-                    // Verify Dual-Tab Left Sidebar (Thumbnails <-> macOS Folder Tree Browser)
+                    // Verify v3.3.0 Left Folder Tree Browser + Right Large-Card Thumbnail Grid Wall <-> Single Viewer Switch!
                     FieldInfo fiFolder = typeof(MainForm).GetField("_folderBrowser", BindingFlags.NonPublic | BindingFlags.Instance);
+                    FieldInfo fiGrid = typeof(MainForm).GetField("_thumbGrid", BindingFlags.NonPublic | BindingFlags.Instance);
+                    FieldInfo fiCanvas = typeof(MainForm).GetField("_viewerCanvas", BindingFlags.NonPublic | BindingFlags.Instance);
                     FolderBrowserPanel fb = (FolderBrowserPanel)fiFolder.GetValue(form);
-                    leftSidebar.Visible = true;
-                    form.SwitchLeftSidebarTab(true);
-                    bool folderTabVisible = fb != null && fb.Visible;
-                    form.SwitchLeftSidebarTab(false);
-                    bool thumbTabRestored = fb != null && !fb.Visible;
-                    leftSidebar.Visible = false;
+                    AppleThumbnailGrid grid = (AppleThumbnailGrid)fiGrid.GetValue(form);
+                    Control canvas = (Control)fiCanvas.GetValue(form);
 
-                    if (!cleanDefaultPanels || !openedRight || !closedRightAgain || afterPinBtnCount != baseBtnCount + 2 || !folderTabVisible || !thumbTabRestored)
+                    bool folderTreeVisible = (fb != null && fb.Visible);
+                    form.SetCenterViewMode(true);
+                    Application.DoEvents();
+                    bool gridModeActive = (grid != null && grid.Visible && !canvas.Visible);
+                    form.SetCenterViewMode(false);
+                    Application.DoEvents();
+                    bool singleModeRestored = (grid != null && !grid.Visible && canvas.Visible);
+
+                    if (!cleanDefaultPanels || !openedRight || !closedRightAgain || afterPinBtnCount != baseBtnCount + 2 || !folderTreeVisible || !gridModeActive || !singleModeRestored)
                     {
-                        logs.Add(string.Format("[FAIL] Test 1 Clean Single-Row & Folder Browser check failed: TopH={0}, BaseBtns={1}, AfterPinBtns={2}, FolderTab={3}", topBar.Height, baseBtnCount, afterPinBtnCount, folderTabVisible));
+                        logs.Add(string.Format("[FAIL] Test 1 v3.3.0 Folder Tree & Grid Wall check failed: TopH={0}, BaseBtns={1}, AfterPinBtns={2}, FolderTree={3}, GridMode={4}, SingleMode={5}", topBar.Height, baseBtnCount, afterPinBtnCount, folderTreeVisible, gridModeActive, singleModeRestored));
                         failed++;
                     }
                     else
                     {
-                        logs.Add(string.Format("[PASS] Test 1 (v3.1 Customizable Toolbar + Dual-Tab Left Folder Browser & Drawers Audit): Height={0}px, BaseBtns={1}, CustomPinnedBtns={2}, Overlaps=0, FolderBrowserTab=Verified!",
+                        logs.Add(string.Format("[PASS] Test 1 (v3.3.0 Customizable Toolbar + Left Folder Tree + Right Large-Card Thumbnail Grid Wall Audit): Height={0}px, BaseBtns={1}, CustomPinnedBtns={2}, Overlaps=0, FolderTree=Active, GridWallSwitch=Verified!",
                             topBar.Height, baseBtnCount, afterPinBtnCount));
                     }
                     form.Close();

@@ -94,7 +94,7 @@ namespace LightView
             if (RawThumbnail != null) return;
             try
             {
-                RawThumbnail = ImageProcessor.LoadFastThumbnail(FilePath, 92, 92);
+                RawThumbnail = ImageProcessor.LoadFastThumbnail(FilePath, 180, 180);
                 UpdateAdjustedThumbnail();
             }
             catch { }
