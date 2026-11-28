@@ -110,7 +110,7 @@ namespace LightView
             }
         }
 
-        public const string AppVersion = "v3.2.0";
+        public const string AppVersion = "v3.2.1";
         public const string AppAuthor = "Matt";
 
         private void InitializeComponent()
@@ -1336,19 +1336,30 @@ namespace LightView
                 }
             };
 
-            // Right-side controls on Media Bar (now includes quick Video Rotate Left/Right 90° buttons!)
+            // Right-side controls on Media Bar (Video Auto-Orient + Rotate Left/Right 90° + Volume + Speed + Loop + Wallpaper)
             Panel rightMediaGroup = new Panel
             {
                 Dock = DockStyle.Right,
-                Width = 452,
+                Width = 532,
                 BackColor = Color.Transparent
             };
+
+            AppleButton btnVidAutoRot = new AppleButton
+            {
+                Text = "自動轉正",
+                IconType = AppleIconType.MagicWand,
+                Location = new Point(2, 10),
+                Size = new Size(78, 34),
+                Font = new Font("Microsoft JhengHei UI", 8.25f, FontStyle.Bold)
+            };
+            btnVidAutoRot.Click += (s, e) => AutoOrientCurrentVideoAction();
+            new ToolTip().SetToolTip(btnVidAutoRot, "自動讀取手機 MP4/MOV 旋轉方向標記並將影片轉正");
 
             AppleButton btnVidRotL = new AppleButton
             {
                 Text = "",
                 IconType = AppleIconType.RotateLeft,
-                Location = new Point(2, 10),
+                Location = new Point(84, 10),
                 Size = new Size(34, 34)
             };
             btnVidRotL.Click += (s, e) => RotateCurrent(-90);
@@ -1358,7 +1369,7 @@ namespace LightView
             {
                 Text = "",
                 IconType = AppleIconType.RotateRight,
-                Location = new Point(40, 10),
+                Location = new Point(122, 10),
                 Size = new Size(34, 34)
             };
             btnVidRotR.Click += (s, e) => RotateCurrent(90);
@@ -1368,15 +1379,15 @@ namespace LightView
             {
                 Text = "",
                 IconType = AppleIconType.Volume,
-                Location = new Point(80, 10),
+                Location = new Point(162, 10),
                 Size = new Size(34, 34)
             };
             btnMute.Click += (s, e) => _mediaPlayer.ToggleMute();
 
             _tbMediaVolume = new AppleSlider
             {
-                Location = new Point(116, 14),
-                Size = new Size(82, 26),
+                Location = new Point(198, 14),
+                Size = new Size(80, 26),
                 Minimum = 0,
                 Maximum = 100,
                 Value = 85
@@ -1390,7 +1401,7 @@ namespace LightView
             _btnMediaSpeed = new AppleButton
             {
                 Text = "1.0x",
-                Location = new Point(202, 10),
+                Location = new Point(282, 10),
                 Size = new Size(54, 34)
             };
             _btnMediaSpeed.Click += (s, e) =>
@@ -1402,7 +1413,7 @@ namespace LightView
             _btnMediaLoop = new AppleButton
             {
                 Text = "連播",
-                Location = new Point(260, 10),
+                Location = new Point(340, 10),
                 Size = new Size(54, 34)
             };
             _btnMediaLoop.Click += (s, e) =>
@@ -1416,7 +1427,7 @@ namespace LightView
             {
                 Text = "擷取畫面設桌布",
                 IconType = AppleIconType.Wallpaper,
-                Location = new Point(320, 10),
+                Location = new Point(400, 10),
                 Size = new Size(124, 34),
                 BaseColor = AppleTheme.AccentGreen,
                 HoverColor = AppleTheme.AccentGreenHover,
@@ -1425,6 +1436,7 @@ namespace LightView
             };
             _btnSnapToWallpaper.Click += (s, e) => OpenWallpaperStudio();
 
+            rightMediaGroup.Controls.Add(btnVidAutoRot);
             rightMediaGroup.Controls.Add(btnVidRotL);
             rightMediaGroup.Controls.Add(btnVidRotR);
             rightMediaGroup.Controls.Add(btnMute);
@@ -2374,6 +2386,19 @@ namespace LightView
             if (_photos.Count == 0) return;
             int next = (_currentIndex + delta + _photos.Count) % _photos.Count;
             SelectPhoto(next, true);
+        }
+
+        private void AutoOrientCurrentVideoAction()
+        {
+            if (_currentIndex < 0 || _currentIndex >= _photos.Count) return;
+            PhotoItem cur = _photos[_currentIndex];
+            if (!cur.IsVideo || _mediaPlayer == null) return;
+
+            int deg = _mediaPlayer.AutoOrientCurrentVideo();
+            if (deg != 0)
+                ShowToast(string.Format("🧭 已讀取影片方向標記並自動轉正 ({0}°)", deg));
+            else
+                ShowToast("🧭 此影片本身已為正向 (0°)，若仍需微調可點 ↺ / ↻");
         }
 
         private void RotateCurrent(int degrees)

@@ -592,6 +592,7 @@ namespace LightView
         public float CornerRadius { get; set; }
         public bool IsPrimary { get; set; }
         public bool IsBorderless { get; set; }
+        public bool LeftAlignContent { get; set; }
 
         private bool _hovered = false;
         private bool _pressed = false;
@@ -698,9 +699,17 @@ namespace LightView
             else if (hasIcon && hasText)
             {
                 float iconSz = 15.5f;
-                SizeF textSz = g.MeasureString(this.Text, this.Font);
-                float totalW = iconSz + 5f + textSz.Width;
-                float startX = Math.Max(8f, (this.Width - totalW) * 0.5f);
+                float startX;
+                if (LeftAlignContent)
+                {
+                    startX = 10f;
+                }
+                else
+                {
+                    SizeF textSz = g.MeasureString(this.Text, this.Font);
+                    float totalW = iconSz + 5f + textSz.Width;
+                    startX = Math.Max(8f, (this.Width - totalW) * 0.5f);
+                }
 
                 RectangleF iconRect = new RectangleF(startX, (this.Height - iconSz) * 0.5f, iconSz, iconSz);
                 AppleTheme.DrawSymbol(g, IconType, iconRect, symCol);
@@ -708,7 +717,8 @@ namespace LightView
                 using (SolidBrush tb = new SolidBrush(textCol))
                 using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center })
                 {
-                    RectangleF textRect = new RectangleF(startX + iconSz + 5f, 0, this.Width - (startX + iconSz + 5f), this.Height);
+                    float gap = LeftAlignContent ? 9f : 5f;
+                    RectangleF textRect = new RectangleF(startX + iconSz + gap, 0, this.Width - (startX + iconSz + gap), this.Height);
                     g.DrawString(this.Text, this.Font, tb, textRect, sf);
                 }
             }

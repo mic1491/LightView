@@ -181,7 +181,12 @@ namespace LightView
             try
             {
                 _mediaElement.Stop();
-                SetVideoRotation(item.Adjustment != null ? item.Adjustment.Rotation : 0);
+                int initRot = (item.Adjustment != null && item.Adjustment.Rotation != 0)
+                    ? item.Adjustment.Rotation
+                    : (item.IsVideo ? DetectVideoMetadataRotation(item.FilePath) : 0);
+                if (item.Adjustment != null && item.Adjustment.Rotation == 0 && initRot != 0)
+                    item.Adjustment.Rotation = initRot;
+                SetVideoRotation(initRot);
                 _mediaElement.Source = new Uri(item.FilePath, UriKind.Absolute);
                 _mediaElement.Volume = _isMuted ? 0 : _volume;
                 _mediaElement.SpeedRatio = _speedRatio;
@@ -278,6 +283,122 @@ namespace LightView
         {
             SetVideoRotation(_rotationDegrees + deltaDegrees);
             return _rotationDegrees;
+        }
+
+        // Pure-C# MP4 / QuickTime MOV ISO-BMFF 'tkhd' Rotation Matrix Parser (reads exact 0/90/180/270 smartphone orientation tag in <1ms!)
+        public static int DetectVideoMetadataRotation(string filePath)
+        {
+            if (string.IsNullOrEmpty(filePath) || !File.Exists(filePath)) return 0;
+            string ext = Path.GetExtension(filePath).ToLowerInvariant();
+            if (ext != ".mp4" && ext != ".mov" && ext != ".m4v" && ext != ".3gp" && ext != ".qt")
+                return 0;
+
+            try
+            {
+                using (FileStream fs = new FileStream(filePath, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    return ScanAtomForTkhdRotation(fs, 0, fs.Length, 0);
+                }
+            }
+            catch
+            {
+                return 0;
+            }
+        }
+
+        private static int ScanAtomForTkhdRotation(FileStream fs, long start, long end, int depth)
+        {
+            if (depth > 5) return 0;
+            long pos = start;
+            byte[] hdr = new byte[8];
+
+            while (pos + 8 <= end)
+            {
+                fs.Position = pos;
+                if (fs.Read(hdr, 0, 8) < 8) break;
+
+                uint size32 = ((uint)hdr[0] << 24) | ((uint)hdr[1] << 16) | ((uint)hdr[2] << 8) | hdr[3];
+                string type = System.Text.Encoding.ASCII.GetString(hdr, 4, 4);
+                long atomSize = size32;
+                long headerLen = 8;
+
+                if (size32 == 1 && pos + 16 <= end)
+                {
+                    byte[] extSz = new byte[8];
+                    if (fs.Read(extSz, 0, 8) < 8) break;
+                    atomSize = 0;
+                    for (int i = 0; i < 8; i++) atomSize = (atomSize << 8) | extSz[i];
+                    headerLen = 16;
+                }
+                else if (size32 == 0)
+                {
+                    atomSize = end - pos;
+                }
+
+                if (atomSize < headerLen || pos + atomSize > end) break;
+
+                if (type == "moov" || type == "trak")
+                {
+                    int found = ScanAtomForTkhdRotation(fs, pos + headerLen, pos + atomSize, depth + 1);
+                    if (found != 0) return found;
+                }
+                else if (type == "tkhd" && atomSize >= headerLen + 80)
+                {
+                    byte[] body = new byte[Math.Min(120, atomSize - headerLen)];
+                    fs.Position = pos + headerLen;
+                    if (fs.Read(body, 0, body.Length) >= 76)
+                    {
+                        byte version = body[0];
+                        // In tkhd box:
+                        // version 0: 4 (ver/flags) + 4(ctime) + 4(mtime) + 4(trackID) + 4(res) + 4(dur) + 8(res) + 2(layer) + 2(alt) + 2(vol) + 2(res) = 40 -> matrix starts at offset 40!
+                        // version 1: 4 + 8 + 8 + 4 + 4 + 8 + 8 + 2 + 2 + 2 + 2 = 52 -> matrix starts at offset 52!
+                        int matOff = (version == 1) ? 52 : 40;
+                        if (matOff + 36 <= body.Length)
+                        {
+                            // Matrix elements a, b, u, c, d, v (a,b,c,d are 16.16 fixed-point signed integers)
+                            double a = ReadInt32BE(body, matOff) / 65536.0;
+                            double b = ReadInt32BE(body, matOff + 4) / 65536.0;
+                            double c = ReadInt32BE(body, matOff + 12) / 65536.0;
+                            double d = ReadInt32BE(body, matOff + 16) / 65536.0;
+
+                            // Also check track width & height at matOff + 36 (video track has non-zero width & height; audio track has 0x0!)
+                            bool isVideoTrack = true;
+                            if (matOff + 44 <= body.Length)
+                            {
+                                int trackW = ReadInt32BE(body, matOff + 36);
+                                int trackH = ReadInt32BE(body, matOff + 40);
+                                isVideoTrack = (trackW > 0 && trackH > 0);
+                            }
+
+                            if (isVideoTrack)
+                            {
+                                double angleDeg = Math.Atan2(b, a) * (180.0 / Math.PI);
+                                int snapped = (((int)Math.Round(angleDeg / 90.0) * 90) % 360 + 360) % 360;
+                                if (snapped != 0) return snapped;
+                            }
+                        }
+                    }
+                }
+
+                pos += atomSize;
+            }
+            return 0;
+        }
+
+        private static int ReadInt32BE(byte[] buf, int offset)
+        {
+            return (buf[offset] << 24) | (buf[offset + 1] << 16) | (buf[offset + 2] << 8) | buf[offset + 3];
+        }
+
+        // Auto-rotates current video using MP4/MOV tkhd orientation metadata (returns detected angle)
+        public int AutoOrientCurrentVideo()
+        {
+            if (_currentItem == null || !_currentItem.IsVideo) return 0;
+            int metaDeg = DetectVideoMetadataRotation(_currentItem.FilePath);
+            SetVideoRotation(metaDeg);
+            if (_currentItem.Adjustment != null)
+                _currentItem.Adjustment.Rotation = metaDeg;
+            return metaDeg;
         }
 
         public void CycleSpeedRatio()

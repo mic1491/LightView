@@ -2,7 +2,7 @@
 [PASS] Test 2 (Tone & Rotation Engine): AutoBrightness=18, RotatedSize=300x400
 [PASS] Test 3 (Apple Home Screen Wallpaper Safe-Zone): Scale=0.73, OffsetY=0.070, Out=1179x2556
 [PASS] Test 4 (Native Media Foundation H.264 .MP4 Video Post-Production Muxer): ftyp=mp42, Size=169628 bytes
-[FAIL] Test 5 Studio after stop: IsDisposed=False, Visible=True, Opacity=1, Loc={X=156,Y=156}, Frames=0
+[FAIL] Test 5 Studio after stop: IsDisposed=False, Visible=True, Opacity=1, Loc={X=234,Y=234}, Frames=0
 [PASS] Test 6 (News-Portal Floating-Ad-Proof Long-Screenshot Stitcher): Shift=155px (Detected=155px), StitchedH=1060px (Exp=1060px), StickyBotDetected=70px, MiddleAdArtifacts=0!
 [PASS] Test 7 (Classic Multi-Layout Photo Print Studio — 7 Layouts: Full, 1/2, 4-Grid, 6-Grid, 9-Grid, 20/35-Contact Sheet): All 4 quadrants rendered cleanly!
 [PASS] Test 8 (macOS Blurred-Backdrop Slideshow & iOS Clock/Weather Overlay Engine): Rendered 1280x720 with iOS Clock & Weather Pill cleanly!

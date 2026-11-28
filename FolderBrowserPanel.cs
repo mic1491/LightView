@@ -109,6 +109,7 @@ namespace LightView
                     IconType = f.Item3,
                     IconColor = f.Item4,
                     IsBorderless = true,
+                    LeftAlignContent = true,
                     BaseColor = Color.Transparent,
                     HoverColor = AppleTheme.BgPill,
                     Location = new Point(0, y),
@@ -243,6 +244,8 @@ namespace LightView
                 curNode.Expand();
                 _tree.SelectedNode = curNode;
                 curNode.EnsureVisible();
+                // Pin the selected folder cleanly to the VERY TOP row of the TreeView so all its subfolders are immediately visible below it!
+                _tree.TopNode = curNode;
             }
             catch { }
         }
