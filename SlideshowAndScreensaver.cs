@@ -21,7 +21,9 @@ namespace LightView
         AppleParallaxSlide = 2, // 蘋果視差平滑推入
         ZoomRippleCross = 3,    // 炫彩縮放焦點轉場
         IrisRadialReveal = 4,   // 圓形光圈擴散展開
-        CinemaCurtainSplit = 5  // 雙向劇院光簾拉開
+        CinemaCurtainSplit = 5, // 雙向劇院光簾拉開
+        BasicFade = 6,          // 基本柔和淡入淡出 (純淨賞圖·不晃動)
+        InstantCut = 7          // 無轉場直接切換 (最俐落)
     }
 
     public class SlideshowConfig
@@ -35,6 +37,7 @@ namespace LightView
         public bool ShowIosWeather { get; set; }
         public string WeatherCity { get; set; }
         public int IdleTimeoutMinutes { get; set; }
+        public bool IsQuickSlideshowProfile { get; set; }
 
         public SlideshowConfig()
         {
@@ -47,21 +50,48 @@ namespace LightView
             ShowIosWeather = true;
             WeatherCity = ""; // Auto-detect local city if empty
             IdleTimeoutMinutes = 5;
+            IsQuickSlideshowProfile = false;
         }
 
-        private static string GetConfigPath()
+        private static string GetConfigPath(bool quickProfile)
         {
             string dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "LightView");
             if (!Directory.Exists(dir)) Directory.CreateDirectory(dir);
-            return Path.Combine(dir, "screensaver.cfg");
+            return Path.Combine(dir, quickProfile ? "quick_slideshow.cfg" : "screensaver.cfg");
+        }
+
+        public static SlideshowConfig CreateCleanQuickDefaults()
+        {
+            return new SlideshowConfig
+            {
+                IntervalSec = 4,
+                EffectMode = SlideshowEffectMode.BasicFade,
+                Shuffle = false,
+                EnableBokehParticles = false,
+                ShowIosClock = false,
+                ShowIosWeather = false,
+                WeatherCity = "",
+                IdleTimeoutMinutes = 5,
+                IsQuickSlideshowProfile = true
+            };
         }
 
         public static SlideshowConfig Load()
         {
-            SlideshowConfig cfg = new SlideshowConfig();
+            return LoadFromPath(GetConfigPath(false), new SlideshowConfig());
+        }
+
+        public static SlideshowConfig LoadQuickSlideshow()
+        {
+            SlideshowConfig cfg = LoadFromPath(GetConfigPath(true), CreateCleanQuickDefaults());
+            cfg.IsQuickSlideshowProfile = true;
+            return cfg;
+        }
+
+        private static SlideshowConfig LoadFromPath(string path, SlideshowConfig cfg)
+        {
             try
             {
-                string path = GetConfigPath();
                 if (!File.Exists(path)) return cfg;
                 foreach (string line in File.ReadAllLines(path, Encoding.UTF8))
                 {
@@ -70,8 +100,8 @@ namespace LightView
                     string k = line.Substring(0, eq).Trim();
                     string v = line.Substring(eq + 1).Trim();
                     if (k == "FolderPath") cfg.FolderPath = v;
-                    else if (k == "IntervalSec") { int n; if (int.TryParse(v, out n)) cfg.IntervalSec = Math.Max(3, Math.Min(60, n)); }
-                    else if (k == "EffectMode") { int n; if (int.TryParse(v, out n)) cfg.EffectMode = (SlideshowEffectMode)Math.Max(0, Math.Min(5, n)); }
+                    else if (k == "IntervalSec") { int n; if (int.TryParse(v, out n)) cfg.IntervalSec = Math.Max(1, Math.Min(60, n)); }
+                    else if (k == "EffectMode") { int n; if (int.TryParse(v, out n)) cfg.EffectMode = (SlideshowEffectMode)Math.Max(0, Math.Min(7, n)); }
                     else if (k == "Shuffle") cfg.Shuffle = (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
                     else if (k == "Bokeh") cfg.EnableBokehParticles = (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
                     else if (k == "ShowClock") cfg.ShowIosClock = (v == "1" || v.Equals("true", StringComparison.OrdinalIgnoreCase));
@@ -86,9 +116,13 @@ namespace LightView
 
         public void Save()
         {
+            SaveToPath(GetConfigPath(IsQuickSlideshowProfile));
+        }
+
+        private void SaveToPath(string path)
+        {
             try
             {
-                string path = GetConfigPath();
                 string[] lines = new string[]
                 {
                     "FolderPath=" + (FolderPath ?? ""),
@@ -449,14 +483,26 @@ namespace LightView
             _currCaption = Path.GetFileNameWithoutExtension(path);
             _currSlideBmp = RenderFullCanvasSlideBitmap(path, Math.Max(800, this.ClientSize.Width), Math.Max(600, this.ClientSize.Height));
 
-            // Pick transition effect
+            // Pick transition effect & duration
             if (_config.EffectMode == SlideshowEffectMode.RandomMix)
             {
                 _activeTransition = (SlideshowEffectMode)(1 + _rng.Next(5));
+                _transitionDurationSec = 1.25;
+            }
+            else if (_config.EffectMode == SlideshowEffectMode.BasicFade)
+            {
+                _activeTransition = SlideshowEffectMode.BasicFade;
+                _transitionDurationSec = 0.55;
+            }
+            else if (_config.EffectMode == SlideshowEffectMode.InstantCut)
+            {
+                _activeTransition = SlideshowEffectMode.InstantCut;
+                _transitionDurationSec = 0.01;
             }
             else
             {
                 _activeTransition = _config.EffectMode;
+                _transitionDurationSec = 1.25;
             }
 
             // Pick subtle Ken Burns cinematic camera motion vector for this slide
@@ -589,16 +635,22 @@ namespace LightView
             float transT = (_prevSlideBmp != null) ? (float)Math.Max(0.0, Math.Min(1.0, elapsed / _transitionDurationSec)) : 1.0f;
             float easeT = EaseInOutCubic(transT);
 
-            // 1. Draw Background / Photo with macOS Cinematic Ken Burns + Selected Transition Effect
+            // 1. Draw Background / Photo with selected Transition Effect (Static crisp display for BasicFade/InstantCut, Ken Burns for cinematic modes!)
             if (_currSlideBmp != null)
             {
-                if (_prevSlideBmp != null && transT < 1.0f)
+                bool isBasicStatic = (_activeTransition == SlideshowEffectMode.BasicFade || _activeTransition == SlideshowEffectMode.InstantCut);
+                if (_prevSlideBmp != null && transT < 1.0f && _activeTransition != SlideshowEffectMode.InstantCut)
                 {
                     RenderTransitionFrame(g, w, h, _prevSlideBmp, _currSlideBmp, easeT, slideNorm);
                 }
+                else if (isBasicStatic)
+                {
+                    // Clean static photo with zero zoom/pan wobble
+                    g.DrawImage(_currSlideBmp, 0, 0, w, h);
+                }
                 else
                 {
-                    // Pure smooth Ken Burns camera motion on current slide
+                    // Smooth Ken Burns camera motion on current slide
                     DrawKenBurnsBitmap(g, _currSlideBmp, w, h, slideNorm, 1.0f);
                 }
             }
@@ -643,15 +695,15 @@ namespace LightView
                 DrawIosClockAndWeatherOverlay(g, w, h, _config.ShowIosClock, _config.ShowIosWeather, _weatherInfo);
             }
 
-            // 4. Subtle bottom-left caption & control hint in manual slideshow mode (hidden in pure screensaver mode)
+            // 4. Subtle bottom caption & control hint in manual slideshow mode (hidden in pure screensaver mode)
             if (!_isScreensaverMode)
             {
-                string status = string.Format("{0}   ({1}/{2}){3}   ·   空白鍵 暫停  |  ← → 切換  |  Esc 結束",
+                string status = string.Format("{0}   ({1}/{2}){3}   ·   空白鍵 暫停  |  ← → 切換  |  右鍵 / S 勾選設定(時間/氣象/轉場)  |  Esc 結束",
                     _currCaption, _photoPaths.Count > 0 ? _currentIndex + 1 : 0, _photoPaths.Count, _isPaused ? " [已暫停]" : "");
-                using (Font hf = new Font("Microsoft JhengHei UI", 9.5f))
+                using (Font hf = new Font("Microsoft JhengHei UI", 9.0f))
                 {
                     SizeF sz = g.MeasureString(status, hf);
-                    RectangleF pill = new RectangleF((w - sz.Width - 36f) * 0.5f, h - 48f, sz.Width + 36f, 30f);
+                    RectangleF pill = new RectangleF((w - sz.Width - 36f) * 0.5f, h - 46f, sz.Width + 36f, 30f);
                     using (GraphicsPath gp = AppleTheme.CreateRoundedRect(pill, 15f))
                     using (SolidBrush bg = new SolidBrush(Color.FromArgb(130, 15, 23, 42)))
                     using (SolidBrush tb = new SolidBrush(Color.FromArgb(235, 255, 255, 255)))
@@ -668,6 +720,18 @@ namespace LightView
         {
             switch (_activeTransition)
             {
+                case SlideshowEffectMode.BasicFade:
+                    {
+                        // Clean static crossfade (no zoom/pan movement)
+                        g.DrawImage(prev, 0, 0, w, h);
+                        DrawScaledCentered(g, curr, w, h, 1.0f, t);
+                        break;
+                    }
+                case SlideshowEffectMode.InstantCut:
+                    {
+                        g.DrawImage(curr, 0, 0, w, h);
+                        break;
+                    }
                 case SlideshowEffectMode.AppleParallaxSlide:
                     {
                         // macOS Smooth Parallax Slide (prev moves slowly left at 0.35x speed & dims; curr slides smoothly in from right!)
@@ -875,6 +939,136 @@ namespace LightView
                     _slideStartUtc = DateTime.UtcNow.AddSeconds(-_pausedAtElapsedSec);
                 this.Invalidate();
             }
+            else if (e.KeyCode == Keys.S || e.KeyCode == Keys.O)
+            {
+                ShowQuickOptionsMenu(new Point(this.ClientSize.Width / 2, this.ClientSize.Height - 70));
+            }
+        }
+
+        private void ShowQuickOptionsMenu(Point clientPos)
+        {
+            ContextMenuStrip cms = new ContextMenuStrip
+            {
+                Renderer = new AppleMenuRenderer(),
+                ShowImageMargin = false,
+                Font = new Font("Microsoft JhengHei UI", 9.5f),
+                BackColor = Color.White
+            };
+
+            // 1. Checkable overlays (Clock / Weather / Bokeh)
+            ToolStripMenuItem miClock = new ToolStripMenuItem((_config.ShowIosClock ? "☑  " : "☐  ") + "顯示時間與日期")
+            {
+                Padding = new Padding(8, 5, 14, 5),
+                ForeColor = _config.ShowIosClock ? AppleTheme.AccentBlue : AppleTheme.TextPrimary
+            };
+            miClock.Click += (s, e) =>
+            {
+                _config.ShowIosClock = !_config.ShowIosClock;
+                _config.Save();
+                this.Invalidate();
+            };
+
+            ToolStripMenuItem miWeather = new ToolStripMenuItem((_config.ShowIosWeather ? "☑  " : "☐  ") + "顯示即時氣象")
+            {
+                Padding = new Padding(8, 5, 14, 5),
+                ForeColor = _config.ShowIosWeather ? AppleTheme.AccentBlue : AppleTheme.TextPrimary
+            };
+            miWeather.Click += (s, e) =>
+            {
+                _config.ShowIosWeather = !_config.ShowIosWeather;
+                _config.Save();
+                if (_config.ShowIosWeather && _weatherInfo == null)
+                {
+                    IosWeatherInfo.FetchAsync(_config.WeatherCity, (wInfo) =>
+                    {
+                        _weatherInfo = wInfo;
+                        if (!this.IsDisposed && this.IsHandleCreated)
+                            try { this.BeginInvoke((Action)(() => this.Invalidate())); } catch { }
+                    });
+                }
+                this.Invalidate();
+            };
+
+            ToolStripMenuItem miBokeh = new ToolStripMenuItem((_config.EnableBokehParticles ? "☑  " : "☐  ") + "顯示漂浮散景光點")
+            {
+                Padding = new Padding(8, 5, 14, 5),
+                ForeColor = _config.EnableBokehParticles ? AppleTheme.AccentBlue : AppleTheme.TextPrimary
+            };
+            miBokeh.Click += (s, e) =>
+            {
+                _config.EnableBokehParticles = !_config.EnableBokehParticles;
+                _config.Save();
+                this.Invalidate();
+            };
+
+            cms.Items.Add(miClock);
+            cms.Items.Add(miWeather);
+            cms.Items.Add(miBokeh);
+            cms.Items.Add(new ToolStripSeparator());
+
+            // 2. Transition style submenu
+            ToolStripMenuItem subTrans = new ToolStripMenuItem("🎞️  轉場效果") { Padding = new Padding(8, 5, 14, 5) };
+            KeyValuePair<SlideshowEffectMode, string>[] modes = new KeyValuePair<SlideshowEffectMode, string>[]
+            {
+                new KeyValuePair<SlideshowEffectMode, string>(SlideshowEffectMode.BasicFade, "基本柔和淡入淡出（預設·純淨）"),
+                new KeyValuePair<SlideshowEffectMode, string>(SlideshowEffectMode.InstantCut, "無轉場直接切換（最快最俐落）"),
+                new KeyValuePair<SlideshowEffectMode, string>(SlideshowEffectMode.AppleParallaxSlide, "蘋果視差平滑推入"),
+                new KeyValuePair<SlideshowEffectMode, string>(SlideshowEffectMode.MacKenBurnsFade, "電影緩慢推鏡 + 溶鏡"),
+                new KeyValuePair<SlideshowEffectMode, string>(SlideshowEffectMode.ZoomRippleCross, "景深縮放轉場"),
+                new KeyValuePair<SlideshowEffectMode, string>(SlideshowEffectMode.IrisRadialReveal, "圓形光圈展開"),
+                new KeyValuePair<SlideshowEffectMode, string>(SlideshowEffectMode.CinemaCurtainSplit, "雙向劇院光簾"),
+                new KeyValuePair<SlideshowEffectMode, string>(SlideshowEffectMode.RandomMix, "全部炫酷特效隨機")
+            };
+            foreach (KeyValuePair<SlideshowEffectMode, string> kv in modes)
+            {
+                bool active = (_config.EffectMode == kv.Key);
+                ToolStripMenuItem item = new ToolStripMenuItem((active ? "●  " : "     ") + kv.Value)
+                {
+                    Padding = new Padding(8, 4, 14, 4),
+                    ForeColor = active ? AppleTheme.AccentBlue : AppleTheme.TextPrimary
+                };
+                SlideshowEffectMode capMode = kv.Key;
+                item.Click += (s, e) =>
+                {
+                    _config.EffectMode = capMode;
+                    _activeTransition = capMode;
+                    _config.Save();
+                    this.Invalidate();
+                };
+                subTrans.DropDownItems.Add(item);
+            }
+            cms.Items.Add(subTrans);
+
+            // 3. Interval submenu
+            ToolStripMenuItem subSec = new ToolStripMenuItem(string.Format("⏱️  每張停留秒數（目前 {0} 秒）", _config.IntervalSec)) { Padding = new Padding(8, 5, 14, 5) };
+            foreach (int sec in new int[] { 2, 3, 4, 5, 6, 8, 10, 15 })
+            {
+                bool active = (_config.IntervalSec == sec);
+                ToolStripMenuItem item = new ToolStripMenuItem((active ? "●  " : "     ") + sec + " 秒")
+                {
+                    Padding = new Padding(8, 4, 14, 4),
+                    ForeColor = active ? AppleTheme.AccentBlue : AppleTheme.TextPrimary
+                };
+                int capSec = sec;
+                item.Click += (s, e) =>
+                {
+                    _config.IntervalSec = capSec;
+                    _config.Save();
+                };
+                subSec.DropDownItems.Add(item);
+            }
+            cms.Items.Add(subSec);
+
+            cms.Items.Add(new ToolStripSeparator());
+            ToolStripMenuItem miExit = new ToolStripMenuItem("✕  結束投影片播放 (Esc)")
+            {
+                Padding = new Padding(8, 5, 14, 5),
+                ForeColor = Color.FromArgb(220, 38, 38)
+            };
+            miExit.Click += (s, e) => this.Close();
+            cms.Items.Add(miExit);
+
+            cms.Show(this, clientPos);
         }
 
         private void SlideshowPlayerForm_MouseMove(object sender, MouseEventArgs e)
@@ -902,7 +1096,7 @@ namespace LightView
             }
             else if (e.Button == MouseButtons.Right)
             {
-                this.Close();
+                ShowQuickOptionsMenu(e.Location);
             }
         }
 
@@ -1009,17 +1203,19 @@ namespace LightView
             _cbEffect = new ComboBox { Location = new Point(140, y), Size = new Size(276, 26), DropDownStyle = ComboBoxStyle.DropDownList };
             _cbEffect.Items.AddRange(new object[]
             {
-                "🎲 全部炫酷特效隨機輪播 (推薦)",
+                "🎲 全部炫酷特效隨機輪播",
                 "🍎 macOS 電影緩慢推鏡 + 柔光溶鏡 (Ken Burns)",
                 "🌅 蘋果視差平滑推入 (Parallax Slide)",
                 "✨ 炫彩景深縮放轉場 (Zoom Ripple)",
                 "⭕ 圓形光圈擴散展開 (Iris Radial)",
-                "🎭 雙向劇院光簾拉開 (Cinema Split)"
+                "🎭 雙向劇院光簾拉開 (Cinema Split)",
+                "🌸 基本柔和淡入淡出 (純淨賞圖·推薦)",
+                "⚡ 無轉場直接切換 (最俐落)"
             });
-            _cbEffect.SelectedIndex = (int)_config.EffectMode;
+            _cbEffect.SelectedIndex = Math.Max(0, Math.Min(_cbEffect.Items.Count - 1, (int)_config.EffectMode));
 
             Label lblSec = new Label { Text = "停留秒數：", Location = new Point(428, y + 4), Size = new Size(70, 22) };
-            _numInterval = new NumericUpDown { Location = new Point(500, y + 1), Size = new Size(64, 26), Minimum = 3, Maximum = 60, Value = _config.IntervalSec };
+            _numInterval = new NumericUpDown { Location = new Point(500, y + 1), Size = new Size(64, 26), Minimum = 1, Maximum = 60, Value = Math.Max(1, _config.IntervalSec) };
             Label lblSecUnit = new Label { Text = "秒", Location = new Point(570, y + 4), Size = new Size(28, 22) };
             this.Controls.AddRange(new Control[] { lblEff, _cbEffect, lblSec, _numInterval, lblSecUnit });
             y += 42;

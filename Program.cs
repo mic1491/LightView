@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("開發及設計者：Matt")]
 [assembly: AssemblyProduct("LightView")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Matt. All rights reserved.")]
-[assembly: AssemblyVersion("3.4.0.0")]
-[assembly: AssemblyFileVersion("3.4.0.0")]
+[assembly: AssemblyVersion("3.4.1.0")]
+[assembly: AssemblyFileVersion("3.4.1.0")]
 
 namespace LightView
 {
@@ -458,14 +458,16 @@ namespace LightView
                 {
                     IosWeatherInfo mockWeather = new IosWeatherInfo { City = "台北", TempC = "24", Condition = "多雲時晴", IconEmoji = "⛅", IsLoaded = true };
                     SlideshowPlayerForm.DrawIosClockAndWeatherOverlay(gOv, 1280, 720, true, true, mockWeather);
-                    if (slideCanvas.Width != 1280 || slideCanvas.Height != 720)
+                    SlideshowConfig quickDef = SlideshowConfig.CreateCleanQuickDefaults();
+                    bool cleanQuickOk = (!quickDef.ShowIosClock && !quickDef.ShowIosWeather && !quickDef.EnableBokehParticles && !quickDef.Shuffle && quickDef.EffectMode == SlideshowEffectMode.BasicFade);
+                    if (slideCanvas.Width != 1280 || slideCanvas.Height != 720 || !cleanQuickOk)
                     {
-                        logs.Add("[FAIL] Test 8 Slideshow canvas dimensions invalid");
+                        logs.Add("[FAIL] Test 8 Slideshow canvas or clean quick-slideshow defaults invalid");
                         failed++;
                     }
                     else
                     {
-                        logs.Add("[PASS] Test 8 (macOS Blurred-Backdrop Slideshow & iOS Clock/Weather Overlay Engine): Rendered 1280x720 with iOS Clock & Weather Pill cleanly!");
+                        logs.Add("[PASS] Test 8 (Clean BasicFade Quick-Slideshow Defaults + macOS Slideshow & iOS Clock/Weather Overlay Engine): CleanDefaults=Verified (Clock=False, Weather=False, Effect=BasicFade)!");
                     }
                 }
                 try { File.Delete(tempSlideImg); } catch { }

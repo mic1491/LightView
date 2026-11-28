@@ -19,18 +19,18 @@ jobs:
       - name: Create GitHub Release with Downloadable EXE Assets
         uses: softprops/action-gh-release@v2
         with:
-          name: "🌸 LightView v3.4.0 內嵌 PDF/Office 完整內容閱讀旗艦版 (${{ github.ref_name }}) · Designed by Matt"
+          name: "🌸 LightView v3.4.1 純淨投影片與內嵌 PDF/Office 閱讀旗艦版 (${{ github.ref_name }}) · Designed by Matt"
           body: |
             > **版本號**：`${{ github.ref_name }}` ｜ **開發及設計者**：**Matt**
 
             ## 📥 直接下載執行檔 (Windows 10 / 11 免安裝單一執行檔)
             點擊下方 **Assets** 裡的 **`LightView_Apple清新版.exe`** 或 **`LightView.exe`** 即可直接下載使用！
 
-            ### ✨ v3.4.0 全新內嵌 PDF / Word / Excel / PowerPoint 真實內容閱讀器
-            * 📄 **PDF / Word / Excel / PowerPoint 內嵌真實內容瀏覽 (`DocumentPreviewHost`)**：雙擊縮圖牆中的任意文件，直接透過 Windows 原生 `IPreviewHandler` 引擎在 LightView 視窗內呈現**多頁 PDF 捲動縮放、完整 Word 排版、Excel 試算表與底部工作表分頁、PowerPoint 投影片換頁**！
-            * 🛡️ **免安裝 Office 零相依備援閱讀引擎**：即使在未安裝 Office 的電腦上，亦內建純 C# OpenXML/CSV 解析器，可直接顯示 `.docx` 段落文字、`.xlsx`/`.csv` 多工作表表格與 `.pptx` 逐頁簡報內容！
-            * 🚀 **一鍵原生開啟編輯 & `Esc` 返回縮圖牆**：閱讀器頂部附「用原生程式開啟編輯」與「⊞ 返回縮圖牆」按鈕，看圖、播片、看文件無縫切換。
-            * 📂 **保留全部 v3.3.0 旗艦架構**：左側純粹資料夾樹、右側自動大格縮圖牆（含卡片尺寸滑桿）、影片自動轉正 (`tkhd`) 與 ±90° 旋轉、從目前照片投影片 (`Shift+F5`)、截圖標註與個資馬賽克、白晝／暗夜模式 (`D`)、H.264 MP4/GIF 後製與防廣告長截圖。
+            ### ✨ v3.4.1 貼心升級
+            * ▶ **「從此張開始輪播 (`Shift+F5`)」純淨賞圖預設**：預設**不顯示時間與氣象、不放光點、依相簿順序播放**，採用乾淨俐落的 **「基本柔和淡入淡出」**（不晃動不縮放）。
+            * ☑️ **播放中隨時右鍵或按 `S` 即時勾選**：無須中斷輪播，直接勾選／取消「顯示時間」、「顯示氣象」、「散景光點」，並可自由切換 **基本淡入淡出 / 無轉場直接切換 / 電影推鏡 / 視差推入 / 圓形光圈 / 劇院光簾** 與每張停留秒數（自動記憶偏好）。
+            * 📄 **完整內嵌 PDF / Word / Excel / PowerPoint 真實內容閱讀器 (`DocumentPreviewHost`)**：雙擊縮圖牆文件直接於視窗內多頁捲動、切換 Excel 工作表、翻頁 PowerPoint 投影片。
+            * 📂 **完整保留全部旗艦功能**：左側純粹資料夾樹、右側大格縮圖牆、影片自動轉正 (`tkhd`) 與 ±90° 旋轉、截圖標註與個資馬賽克、白晝／暗夜模式 (`D`)、原生 H.264 MP4/GIF 錄影後製與防廣告長截圖。
           files: |
             LightView_Apple清新版.exe
             LightView.exe
