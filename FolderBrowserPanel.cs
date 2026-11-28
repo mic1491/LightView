@@ -120,13 +120,19 @@ namespace LightView
                 };
                 btn.Click += (s, e) =>
                 {
-                    if (Directory.Exists(targetPath) && FolderSelected != null)
-                        FolderSelected(this, targetPath);
+                    if (Directory.Exists(targetPath))
+                    {
+                        ExpandAndSelectPath(targetPath);
+                        if (FolderSelected != null) FolderSelected(this, targetPath);
+                    }
                 };
                 btn.DoubleClick += (s, e) =>
                 {
-                    if (Directory.Exists(targetPath) && FolderDoubleClicked != null)
-                        FolderDoubleClicked(this, targetPath);
+                    if (Directory.Exists(targetPath))
+                    {
+                        ExpandAndSelectPath(targetPath);
+                        if (FolderDoubleClicked != null) FolderDoubleClicked(this, targetPath);
+                    }
                 };
                 _favPanel.Controls.Add(btn);
                 y += 27;
@@ -194,6 +200,51 @@ namespace LightView
         public void RefreshDrives()
         {
             PopulateDrives();
+        }
+
+        // Expands the folder tree automatically down to the specified path (e.g. when clicking "圖片" or "桌面" favorite!)
+        public void ExpandAndSelectPath(string targetPath)
+        {
+            if (string.IsNullOrEmpty(targetPath) || !Directory.Exists(targetPath)) return;
+            try
+            {
+                string full = Path.GetFullPath(targetPath).TrimEnd('\\');
+                string root = Path.GetPathRoot(full);
+                TreeNode curNode = null;
+                foreach (TreeNode n in _tree.Nodes)
+                {
+                    string nPath = (n.Tag as string) ?? "";
+                    if (string.Equals(nPath.TrimEnd('\\'), root.TrimEnd('\\'), StringComparison.OrdinalIgnoreCase))
+                    {
+                        curNode = n;
+                        break;
+                    }
+                }
+                if (curNode == null) return;
+
+                string rel = full.Length > root.Length ? full.Substring(root.Length) : "";
+                string[] parts = rel.Split(new char[] { '\\' }, StringSplitOptions.RemoveEmptyEntries);
+                foreach (string part in parts)
+                {
+                    curNode.Expand();
+                    TreeNode next = null;
+                    foreach (TreeNode child in curNode.Nodes)
+                    {
+                        string cPath = (child.Tag as string) ?? "";
+                        if (string.Equals(Path.GetFileName(cPath.TrimEnd('\\')), part, StringComparison.OrdinalIgnoreCase))
+                        {
+                            next = child;
+                            break;
+                        }
+                    }
+                    if (next == null) break;
+                    curNode = next;
+                }
+                curNode.Expand();
+                _tree.SelectedNode = curNode;
+                curNode.EnsureVisible();
+            }
+            catch { }
         }
 
         private void Tree_BeforeExpand(object sender, TreeViewCancelEventArgs e)

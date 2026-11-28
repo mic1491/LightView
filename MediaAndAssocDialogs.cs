@@ -18,7 +18,9 @@ namespace LightView
     public class NativeMediaPlayerHost : Panel
     {
         private ElementHost _elementHost;
+        private System.Windows.Controls.Viewbox _videoViewbox;
         private System.Windows.Controls.MediaElement _mediaElement;
+        private System.Windows.Media.RotateTransform _videoRotateTransform;
         private DoubleBufferedPanel _audioOverlayPanel;
         private System.Windows.Forms.Timer _progressTimer;
 
@@ -28,6 +30,7 @@ namespace LightView
         private double _volume = 0.85;
         private double _speedRatio = 1.0;
         private bool _loopSingle = false;
+        private int _rotationDegrees = 0;
         private int _animTick = 0;
 
         public event EventHandler PlaybackProgressChanged;
@@ -39,6 +42,7 @@ namespace LightView
         public double Volume { get { return _volume; } }
         public double SpeedRatio { get { return _speedRatio; } }
         public bool LoopSingle { get { return _loopSingle; } set { _loopSingle = value; } }
+        public int RotationDegrees { get { return _rotationDegrees; } }
 
         public TimeSpan Position
         {
@@ -82,14 +86,27 @@ namespace LightView
         {
             this.BackColor = Color.FromArgb(18, 18, 22);
 
+            _videoRotateTransform = new System.Windows.Media.RotateTransform(0);
             _mediaElement = new System.Windows.Controls.MediaElement
             {
                 LoadedBehavior = System.Windows.Controls.MediaState.Manual,
                 UnloadedBehavior = System.Windows.Controls.MediaState.Manual,
                 Stretch = System.Windows.Media.Stretch.Uniform,
                 Volume = _volume,
-                ScrubbingEnabled = true
+                ScrubbingEnabled = true,
+                LayoutTransform = _videoRotateTransform
             };
+            _videoViewbox = new System.Windows.Controls.Viewbox
+            {
+                Stretch = System.Windows.Media.Stretch.Uniform,
+                Child = _mediaElement
+            };
+            System.Windows.Controls.Grid rootGrid = new System.Windows.Controls.Grid
+            {
+                Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(18, 18, 22))
+            };
+            rootGrid.Children.Add(_videoViewbox);
+
             _mediaElement.MediaOpened += (s, e) =>
             {
                 if (PlaybackProgressChanged != null) PlaybackProgressChanged(this, EventArgs.Empty);
@@ -117,7 +134,7 @@ namespace LightView
             _elementHost = new ElementHost
             {
                 Dock = DockStyle.Fill,
-                Child = _mediaElement,
+                Child = rootGrid,
                 BackColor = Color.FromArgb(18, 18, 22)
             };
 
@@ -164,6 +181,7 @@ namespace LightView
             try
             {
                 _mediaElement.Stop();
+                SetVideoRotation(item.Adjustment != null ? item.Adjustment.Rotation : 0);
                 _mediaElement.Source = new Uri(item.FilePath, UriKind.Absolute);
                 _mediaElement.Volume = _isMuted ? 0 : _volume;
                 _mediaElement.SpeedRatio = _speedRatio;
@@ -241,6 +259,25 @@ namespace LightView
         {
             _isMuted = !_isMuted;
             try { _mediaElement.Volume = _isMuted ? 0 : _volume; } catch { }
+        }
+
+        public void SetVideoRotation(int degrees)
+        {
+            _rotationDegrees = ((degrees % 360) + 360) % 360;
+            try
+            {
+                if (_videoRotateTransform != null)
+                {
+                    _videoRotateTransform.Angle = _rotationDegrees;
+                }
+            }
+            catch { }
+        }
+
+        public int RotateVideoBy(int deltaDegrees)
+        {
+            SetVideoRotation(_rotationDegrees + deltaDegrees);
+            return _rotationDegrees;
         }
 
         public void CycleSpeedRatio()

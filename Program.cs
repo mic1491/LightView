@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("開發及設計者：Matt")]
 [assembly: AssemblyProduct("LightView")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Matt. All rights reserved.")]
-[assembly: AssemblyVersion("3.1.0.0")]
-[assembly: AssemblyFileVersion("3.1.0.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
+[assembly: AssemblyFileVersion("3.2.0.0")]
 
 namespace LightView
 {
@@ -548,6 +548,31 @@ namespace LightView
                 {
                     logs.Add("[PASS] Test 11 (EXIF Privacy Scrubber & Apple Light/Dark Theme Switcher): Verified cleanly!");
                 }
+
+                // Test 12: Video 90-Degree Rotation + Office/PDF Document Thumbnails (Word/Excel/PowerPoint/PDF)
+                using (NativeMediaPlayerHost vHost = new NativeMediaPlayerHost())
+                {
+                    int r1 = vHost.RotateVideoBy(90);
+                    int r2 = vHost.RotateVideoBy(-90);
+                    int r3 = vHost.RotateVideoBy(-90); // 270
+                    bool docTypesSupported = ImageProcessor.IsSupportedFile("demo.pdf")
+                        && ImageProcessor.IsSupportedFile("demo.docx")
+                        && ImageProcessor.IsSupportedFile("demo.xlsx")
+                        && ImageProcessor.IsSupportedFile("demo.pptx");
+
+                    using (Bitmap docCard = ImageProcessor.RenderStyledDocumentCard("demo.docx", 92, 92))
+                    {
+                        if (r1 != 90 || r2 != 0 || r3 != 270 || !docTypesSupported || docCard == null || docCard.Width != 92)
+                        {
+                            logs.Add("[FAIL] Test 12 Video rotation or Office/PDF document thumbnail check failed");
+                            failed++;
+                        }
+                        else
+                        {
+                            logs.Add("[PASS] Test 12 (Video ±90° Rotation & PDF/Word/Excel/PowerPoint Document Thumbnails): Rotations=90/0/270, Formats=PDF/DOCX/XLSX/PPTX Verified!");
+                        }
+                    }
+                }
             }
             catch (Exception ex)
             {
@@ -555,7 +580,7 @@ namespace LightView
                 failed++;
             }
 
-            logs.Add(failed == 0 ? "=== ALL 11 AUTOMATED VERIFICATION TESTS PASSED ===" : "=== TESTS FAILED: " + failed + " ===");
+            logs.Add(failed == 0 ? "=== ALL 12 AUTOMATED VERIFICATION TESTS PASSED ===" : "=== TESTS FAILED: " + failed + " ===");
             try
             {
                 string reportPath = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "test_report.txt");

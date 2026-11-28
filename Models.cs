@@ -52,7 +52,8 @@ namespace LightView
     {
         Image = 0,
         Video = 1,
-        Audio = 2
+        Audio = 2,
+        Document = 3
     }
 
     public class PhotoItem
@@ -64,7 +65,9 @@ namespace LightView
         public MediaItemKind Kind { get; set; }
         public bool IsVideo { get { return Kind == MediaItemKind.Video; } }
         public bool IsAudio { get { return Kind == MediaItemKind.Audio; } }
+        public bool IsDocument { get { return Kind == MediaItemKind.Document; } }
         public bool IsMedia { get { return Kind == MediaItemKind.Video || Kind == MediaItemKind.Audio; } }
+        public bool IsImage { get { return Kind == MediaItemKind.Image; } }
         public PhotoAdjustment Adjustment { get; set; }
         public bool Selected { get; set; }
         public bool ExportedSinceLastEdit { get; set; }
@@ -102,7 +105,7 @@ namespace LightView
             if (RawThumbnail == null) return;
             try
             {
-                if (IsMedia || !Adjustment.HasAdjustments)
+                if (IsMedia || IsDocument || !Adjustment.HasAdjustments)
                 {
                     Bitmap old = Thumbnail;
                     Thumbnail = RawThumbnail;
@@ -179,6 +182,11 @@ namespace LightView
             ".mp3", ".wav", ".flac", ".m4a", ".aac", ".wma", ".ogg", ".ac3", ".ape", ".opus"
         };
 
+        public static readonly string[] DocumentExtensions = new string[]
+        {
+            ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".ppt", ".pptx"
+        };
+
         public static readonly string[] DiscAndPlaylistExtensions = new string[]
         {
             ".iso", ".ifo", ".bdmv", ".m3u", ".m3u8", ".pls"
@@ -188,7 +196,8 @@ namespace LightView
         {
             ".jpg", ".jpeg", ".png", ".bmp", ".gif", ".tif", ".tiff", ".webp", ".heic", ".heif", ".hif", ".avif", ".ico",
             ".mp4", ".mkv", ".mov", ".qt", ".avi", ".wmv", ".flv", ".webm", ".mpg", ".mpeg", ".m4v", ".3gp", ".ts", ".m2ts", ".mts", ".vob",
-            ".mp3", ".wav", ".flac", ".m4a", ".aac", ".wma", ".ogg", ".ac3", ".ape", ".opus"
+            ".mp3", ".wav", ".flac", ".m4a", ".aac", ".wma", ".ogg", ".ac3", ".ape", ".opus",
+            ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".ppt", ".pptx"
         };
 
         public static bool IsHeicFile(string path)
@@ -206,6 +215,8 @@ namespace LightView
                 if (ext == v) return MediaItemKind.Video;
             foreach (string a in AudioExtensions)
                 if (ext == a) return MediaItemKind.Audio;
+            foreach (string d in DocumentExtensions)
+                if (ext == d) return MediaItemKind.Document;
             return MediaItemKind.Image;
         }
 
@@ -513,7 +524,9 @@ namespace LightView
                         {
                             using (Bitmap shellBmp = Image.FromHbitmap(hBmp))
                             {
-                                Bitmap crop = CreateCenterCropThumbnail(shellBmp, tw, th);
+                                Bitmap crop = (kind == MediaItemKind.Document)
+                                    ? CreateFitDocumentThumbnail(shellBmp, tw, th, path)
+                                    : CreateCenterCropThumbnail(shellBmp, tw, th);
                                 if (kind == MediaItemKind.Video)
                                 {
                                     OverlayVideoPlayBadge(crop);
@@ -529,6 +542,12 @@ namespace LightView
                 }
             }
             catch { }
+
+            // If Document file (PDF / Word / Excel / PowerPoint) had no Windows Shell thumbnail handler, render a crisp Apple-style Document Preview Card!
+            if (kind == MediaItemKind.Document)
+            {
+                return RenderStyledDocumentCard(path, tw, th);
+            }
 
             // If Video file had no shell thumbnail, render a Fresh Apple TV / Cinema Indigo Squircle Thumbnail
             if (kind == MediaItemKind.Video)
@@ -581,6 +600,195 @@ namespace LightView
                 }
                 return thumb;
             }
+        }
+
+        private static void GetDocumentBadgeStyle(string path, out string tag, out Color topCol, out Color botCol)
+        {
+            string ext = Path.GetExtension(path ?? "").ToLowerInvariant();
+            if (ext == ".pdf") { tag = "PDF"; topCol = Color.FromArgb(244, 63, 94); botCol = Color.FromArgb(220, 38, 38); }
+            else if (ext == ".doc" || ext == ".docx") { tag = "WORD"; topCol = Color.FromArgb(37, 99, 235); botCol = Color.FromArgb(29, 78, 216); }
+            else if (ext == ".xls" || ext == ".xlsx" || ext == ".csv") { tag = "EXCEL"; topCol = Color.FromArgb(22, 163, 74); botCol = Color.FromArgb(21, 128, 61); }
+            else if (ext == ".ppt" || ext == ".pptx") { tag = "PPT"; topCol = Color.FromArgb(249, 115, 22); botCol = Color.FromArgb(234, 88, 12); }
+            else { tag = "DOC"; topCol = Color.FromArgb(100, 116, 139); botCol = Color.FromArgb(71, 85, 105); }
+        }
+
+        private static Bitmap CreateFitDocumentThumbnail(Bitmap shellBmp, int tw, int th, string path)
+        {
+            Bitmap bmp = new Bitmap(tw, th, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.Clear(Color.White);
+
+                float sc = Math.Min((float)(tw - 6) / shellBmp.Width, (float)(th - 6) / shellBmp.Height);
+                float dw = shellBmp.Width * sc;
+                float dh = shellBmp.Height * sc;
+                g.DrawImage(shellBmp, (tw - dw) * 0.5f, (th - dh) * 0.5f, dw, dh);
+
+                using (Pen border = new Pen(Color.FromArgb(210, 220, 232), 1f))
+                    g.DrawRectangle(border, 0, 0, tw - 1, th - 1);
+
+                OverlayDocumentCornerBadge(g, tw, th, path);
+            }
+            return bmp;
+        }
+
+        public static Bitmap RenderStyledDocumentCard(string path, int w, int h)
+        {
+            string tag;
+            Color c1, c2;
+            GetDocumentBadgeStyle(path, out tag, out c1, out c2);
+
+            Bitmap bmp = new Bitmap(w, h, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(bmp))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                g.Clear(Color.White);
+
+                using (LinearGradientBrush hdr = new LinearGradientBrush(new RectangleF(0, 0, w, h * 0.36f), c1, c2, LinearGradientMode.ForwardDiagonal))
+                    g.FillRectangle(hdr, 0, 0, w, h * 0.36f);
+
+                float fontSz = Math.Max(9f, Math.Min(36f, w * 0.16f));
+                using (Font f = new Font("Segoe UI", fontSz, FontStyle.Bold))
+                using (SolidBrush wb = new SolidBrush(Color.White))
+                using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                {
+                    g.DrawString(tag, f, wb, new RectangleF(0, 0, w, h * 0.36f), sf);
+                }
+
+                // Subtle simulated document text lines
+                float lineY = h * 0.46f;
+                float lineH = Math.Max(2f, h * 0.04f);
+                using (SolidBrush lb = new SolidBrush(Color.FromArgb(203, 213, 225)))
+                {
+                    for (int i = 0; i < 4 && lineY < h - 10; i++)
+                    {
+                        float lw = (i == 3) ? w * 0.52f : w * 0.74f;
+                        g.FillRectangle(lb, w * 0.13f, lineY, lw, lineH);
+                        lineY += lineH * 2.4f;
+                    }
+                }
+
+                using (Pen border = new Pen(Color.FromArgb(203, 213, 225), 1.5f))
+                    g.DrawRectangle(border, 0.5f, 0.5f, w - 1.5f, h - 1.5f);
+            }
+            return bmp;
+        }
+
+        private static void OverlayDocumentCornerBadge(Graphics g, int w, int h, string path)
+        {
+            string tag;
+            Color c1, c2;
+            GetDocumentBadgeStyle(path, out tag, out c1, out c2);
+
+            float bh = Math.Max(16f, h * 0.22f);
+            float bw = Math.Max(34f, w * 0.48f);
+            RectangleF rect = new RectangleF(w - bw - 3f, h - bh - 3f, bw, bh);
+            using (GraphicsPath gp = AppleTheme.CreateRoundedRect(rect, 4f))
+            using (SolidBrush bg = new SolidBrush(c2))
+            using (Font f = new Font("Segoe UI", Math.Max(6.8f, bh * 0.46f), FontStyle.Bold))
+            using (SolidBrush wb = new SolidBrush(Color.White))
+            using (StringFormat sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            {
+                g.FillPath(bg, gp);
+                g.DrawString(tag, f, wb, rect, sf);
+            }
+        }
+
+        // High-resolution document preview card (requests 512px real first-page Windows Shell thumbnail for PDF/Word/Excel/PPT!)
+        public static Bitmap LoadHighResDocumentPreview(string path)
+        {
+            Bitmap pageBmp = null;
+            try
+            {
+                IShellItemImageFactory factory;
+                Guid iid = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b");
+                if (SHCreateItemFromParsingName(path, IntPtr.Zero, iid, out factory) == 0 && factory != null)
+                {
+                    IntPtr hBmp = IntPtr.Zero;
+                    int hr = factory.GetImage(new Win32Size(512, 512), 0x01, out hBmp);
+                    Marshal.FinalReleaseComObject(factory);
+                    if (hr == 0 && hBmp != IntPtr.Zero)
+                    {
+                        try { pageBmp = new Bitmap(Image.FromHbitmap(hBmp)); }
+                        finally { DeleteObject(hBmp); }
+                    }
+                }
+            }
+            catch { }
+
+            string tag;
+            Color c1, c2;
+            GetDocumentBadgeStyle(path, out tag, out c1, out c2);
+
+            int cw = 760, ch = 820;
+            Bitmap card = new Bitmap(cw, ch, PixelFormat.Format32bppArgb);
+            using (Graphics g = Graphics.FromImage(card))
+            {
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+                g.Clear(Color.White);
+
+                // Top colored header strip
+                using (LinearGradientBrush hdr = new LinearGradientBrush(new Rectangle(0, 0, cw, 68), c1, c2, LinearGradientMode.Horizontal))
+                    g.FillRectangle(hdr, 0, 0, cw, 68);
+
+                using (Font badgeF = new Font("Segoe UI", 14f, FontStyle.Bold))
+                using (Font nameF = new Font("Microsoft JhengHei UI", 12.5f, FontStyle.Bold))
+                using (SolidBrush wb = new SolidBrush(Color.White))
+                using (StringFormat sfL = new StringFormat { Alignment = StringAlignment.Near, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap })
+                {
+                    g.DrawString("[" + tag + "]  " + Path.GetFileName(path), nameF, wb, new RectangleF(22, 0, cw - 44, 68), sfL);
+                }
+
+                // Center preview image or styled large vector page
+                RectangleF previewArea = new RectangleF(40, 92, cw - 80, 580);
+                if (pageBmp != null)
+                {
+                    using (pageBmp)
+                    {
+                        float sc = Math.Min(previewArea.Width / pageBmp.Width, previewArea.Height / pageBmp.Height);
+                        float dw = pageBmp.Width * sc;
+                        float dh = pageBmp.Height * sc;
+                        float dx = previewArea.X + (previewArea.Width - dw) * 0.5f;
+                        float dy = previewArea.Y + (previewArea.Height - dh) * 0.5f;
+                        using (SolidBrush sh = new SolidBrush(Color.FromArgb(25, 15, 23, 42)))
+                            g.FillRectangle(sh, dx + 4, dy + 6, dw, dh);
+                        g.DrawImage(pageBmp, dx, dy, dw, dh);
+                        using (Pen bp = new Pen(Color.FromArgb(215, 224, 235), 1.2f))
+                            g.DrawRectangle(bp, dx, dy, dw, dh);
+                    }
+                }
+                else
+                {
+                    using (Bitmap fallbackDoc = RenderStyledDocumentCard(path, 380, 480))
+                    {
+                        g.DrawImage(fallbackDoc, (cw - 380) * 0.5f, 130, 380, 480);
+                    }
+                }
+
+                // Bottom open prompt pill
+                FileInfo fi = new FileInfo(path);
+                string meta = string.Format("檔案大小：{0:F1} KB   ·   修改時間：{1:yyyy/MM/dd HH:mm}   ·   雙擊畫面或按 Enter 用系統原生軟體開啟",
+                    fi.Exists ? fi.Length / 1024.0 : 0, fi.Exists ? fi.LastWriteTime : DateTime.Now);
+                RectangleF footRect = new RectangleF(36, ch - 84, cw - 72, 46);
+                using (GraphicsPath gp = AppleTheme.CreateRoundedRect(footRect, 12f))
+                using (SolidBrush fb = new SolidBrush(Color.FromArgb(241, 245, 249)))
+                using (Font ff = new Font("Microsoft JhengHei UI", 9.5f, FontStyle.Bold))
+                using (SolidBrush tb = new SolidBrush(Color.FromArgb(51, 65, 85)))
+                using (StringFormat csf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                {
+                    g.FillPath(fb, gp);
+                    g.DrawString(meta, ff, tb, footRect, csf);
+                }
+
+                using (Pen outer = new Pen(Color.FromArgb(203, 213, 225), 1.5f))
+                    g.DrawRectangle(outer, 0.5f, 0.5f, cw - 1.5f, ch - 1.5f);
+            }
+            return card;
         }
 
         private static void OverlayVideoPlayBadge(Bitmap bmp)

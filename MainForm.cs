@@ -110,7 +110,7 @@ namespace LightView
             }
         }
 
-        public const string AppVersion = "v3.1.0";
+        public const string AppVersion = "v3.2.0";
         public const string AppAuthor = "Matt";
 
         private void InitializeComponent()
@@ -865,12 +865,19 @@ namespace LightView
             };
             _folderBrowser.FolderSelected += (s, dirPath) =>
             {
-                LoadFolder(dirPath, null);
-                ShowToast("📂 已載入資料夾：" + Path.GetFileName(dirPath.TrimEnd('\\')) + " (共 " + _photos.Count + " 個檔案)");
+                bool usedSubfolders;
+                LoadFolder(dirPath, null, out usedSubfolders);
+                string folderName = Path.GetFileName(dirPath.TrimEnd('\\'));
+                if (string.IsNullOrEmpty(folderName)) folderName = dirPath;
+                if (usedSubfolders)
+                    ShowToast(string.Format("📂 「{0}」第一層無直接檔案，已自動深入子資料夾載入 {1} 個項目！", folderName, _photos.Count));
+                else
+                    ShowToast(string.Format("📂 已載入「{0}」(共 {1} 個檔案，含圖片/影片/PDF/Office)", folderName, _photos.Count));
             };
             _folderBrowser.FolderDoubleClicked += (s, dirPath) =>
             {
-                LoadFolder(dirPath, null);
+                bool usedSub;
+                LoadFolder(dirPath, null, out usedSub);
                 if (_photos.Count > 0) SwitchLeftSidebarTab(false);
             };
             _folderBrowser.SetAsScreensaverFolderRequested += (s, dirPath) =>
@@ -1205,6 +1212,13 @@ namespace LightView
             _viewerCanvas.MouseDown += ViewerCanvas_MouseDown;
             _viewerCanvas.MouseMove += ViewerCanvas_MouseMove;
             _viewerCanvas.MouseUp += ViewerCanvas_MouseUp;
+            _viewerCanvas.MouseDoubleClick += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left && _currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsDocument)
+                {
+                    try { Process.Start(_photos[_currentIndex].FilePath); } catch { }
+                }
+            };
             _viewerCanvas.Resize += (s, e) => _viewerCanvas.Invalidate();
 
             // Build Media Control Bar (docked at bottom of _viewerCanvas when playing Audio/Video/DVD/Blu-ray)
@@ -1322,26 +1336,46 @@ namespace LightView
                 }
             };
 
-            // Right-side controls on Media Bar
+            // Right-side controls on Media Bar (now includes quick Video Rotate Left/Right 90° buttons!)
             Panel rightMediaGroup = new Panel
             {
                 Dock = DockStyle.Right,
-                Width = 375,
+                Width = 452,
                 BackColor = Color.Transparent
             };
+
+            AppleButton btnVidRotL = new AppleButton
+            {
+                Text = "",
+                IconType = AppleIconType.RotateLeft,
+                Location = new Point(2, 10),
+                Size = new Size(34, 34)
+            };
+            btnVidRotL.Click += (s, e) => RotateCurrent(-90);
+            new ToolTip().SetToolTip(btnVidRotL, "影片向左旋轉 90°");
+
+            AppleButton btnVidRotR = new AppleButton
+            {
+                Text = "",
+                IconType = AppleIconType.RotateRight,
+                Location = new Point(40, 10),
+                Size = new Size(34, 34)
+            };
+            btnVidRotR.Click += (s, e) => RotateCurrent(90);
+            new ToolTip().SetToolTip(btnVidRotR, "影片向右旋轉 90° (R)");
 
             AppleButton btnMute = new AppleButton
             {
                 Text = "",
                 IconType = AppleIconType.Volume,
-                Location = new Point(4, 10),
+                Location = new Point(80, 10),
                 Size = new Size(34, 34)
             };
             btnMute.Click += (s, e) => _mediaPlayer.ToggleMute();
 
             _tbMediaVolume = new AppleSlider
             {
-                Location = new Point(40, 14),
+                Location = new Point(116, 14),
                 Size = new Size(82, 26),
                 Minimum = 0,
                 Maximum = 100,
@@ -1356,7 +1390,7 @@ namespace LightView
             _btnMediaSpeed = new AppleButton
             {
                 Text = "1.0x",
-                Location = new Point(126, 10),
+                Location = new Point(202, 10),
                 Size = new Size(54, 34)
             };
             _btnMediaSpeed.Click += (s, e) =>
@@ -1368,7 +1402,7 @@ namespace LightView
             _btnMediaLoop = new AppleButton
             {
                 Text = "連播",
-                Location = new Point(184, 10),
+                Location = new Point(260, 10),
                 Size = new Size(54, 34)
             };
             _btnMediaLoop.Click += (s, e) =>
@@ -1382,7 +1416,7 @@ namespace LightView
             {
                 Text = "擷取畫面設桌布",
                 IconType = AppleIconType.Wallpaper,
-                Location = new Point(244, 10),
+                Location = new Point(320, 10),
                 Size = new Size(124, 34),
                 BaseColor = AppleTheme.AccentGreen,
                 HoverColor = AppleTheme.AccentGreenHover,
@@ -1391,6 +1425,8 @@ namespace LightView
             };
             _btnSnapToWallpaper.Click += (s, e) => OpenWallpaperStudio();
 
+            rightMediaGroup.Controls.Add(btnVidRotL);
+            rightMediaGroup.Controls.Add(btnVidRotR);
             rightMediaGroup.Controls.Add(btnMute);
             rightMediaGroup.Controls.Add(_tbMediaVolume);
             rightMediaGroup.Controls.Add(_btnMediaSpeed);
@@ -1534,6 +1570,13 @@ namespace LightView
 
         private void LoadFolder(string folderPath, string targetFile)
         {
+            bool dummy;
+            LoadFolder(folderPath, targetFile, out dummy);
+        }
+
+        private void LoadFolder(string folderPath, string targetFile, out bool loadedFromSubfolders)
+        {
+            loadedFromSubfolders = false;
             try
             {
                 string[] files = Directory.GetFiles(folderPath);
@@ -1548,6 +1591,19 @@ namespace LightView
                         if (!string.IsNullOrEmpty(targetFile) && string.Equals(f, targetFile, StringComparison.OrdinalIgnoreCase))
                             selectIdx = _photos.Count;
                         _photos.Add(new PhotoItem(f));
+                    }
+                }
+
+                // If top-level folder (like My Pictures) has 0 direct files, automatically scan subfolders (up to 250 items) so user never gets an empty view!
+                if (_photos.Count == 0 && string.IsNullOrEmpty(targetFile))
+                {
+                    List<string> subFound = new List<string>();
+                    CollectSupportedFilesRecursive(folderPath, subFound, 250, 0, 3);
+                    if (subFound.Count > 0)
+                    {
+                        loadedFromSubfolders = true;
+                        foreach (string sf in subFound)
+                            _photos.Add(new PhotoItem(sf));
                     }
                 }
 
@@ -1569,6 +1625,43 @@ namespace LightView
             {
                 MessageBox.Show(this, "無法讀取資料夾：" + ex.Message, "LightView", MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
+        }
+
+        private void CollectSupportedFilesRecursive(string dir, List<string> results, int maxCount, int depth, int maxDepth)
+        {
+            if (results.Count >= maxCount || depth > maxDepth) return;
+            try
+            {
+                if (depth > 0)
+                {
+                    string[] files = Directory.GetFiles(dir);
+                    Array.Sort(files, StringComparer.OrdinalIgnoreCase);
+                    foreach (string f in files)
+                    {
+                        if (results.Count >= maxCount) return;
+                        if (ImageProcessor.IsSupportedFile(f))
+                            results.Add(f);
+                    }
+                }
+                if (depth < maxDepth)
+                {
+                    string[] subDirs = Directory.GetDirectories(dir);
+                    Array.Sort(subDirs, StringComparer.OrdinalIgnoreCase);
+                    foreach (string sd in subDirs)
+                    {
+                        if (results.Count >= maxCount) return;
+                        try
+                        {
+                            DirectoryInfo di = new DirectoryInfo(sd);
+                            if ((di.Attributes & FileAttributes.Hidden) != 0 || (di.Attributes & FileAttributes.System) != 0)
+                                continue;
+                            CollectSupportedFilesRecursive(sd, results, maxCount, depth + 1, maxDepth);
+                        }
+                        catch { }
+                    }
+                }
+            }
+            catch { }
         }
 
         private void RefreshThumbnailList()
@@ -1702,6 +1795,34 @@ namespace LightView
 
                 UpdateWindowTitleAndInfo();
                 UpdateMediaControlBarState();
+                _lbThumbnails.Invalidate();
+                return;
+            }
+
+            // Document Mode (PDF / Word / Excel / PowerPoint): Stop Media Player & render High-Res Shell First-Page Preview Card!
+            if (item.IsDocument)
+            {
+                if (_mediaPlayer != null && _mediaPlayer.Visible)
+                {
+                    _mediaPlayer.StopPlayback();
+                    _mediaPlayer.Visible = false;
+                    _mediaControlBar.Visible = false;
+                }
+
+                Bitmap oldRawDoc = _currentRawBitmap;
+                Bitmap oldDispDoc = _displayRawBitmap;
+                Bitmap oldAdjDoc = _currentAdjustedBitmap;
+                _currentRawBitmap = null;
+                _displayRawBitmap = null;
+                _currentAdjustedBitmap = ImageProcessor.LoadHighResDocumentPreview(item.FilePath);
+                if (oldRawDoc != null) oldRawDoc.Dispose();
+                if (oldDispDoc != null) oldDispDoc.Dispose();
+                if (oldAdjDoc != null) oldAdjDoc.Dispose();
+
+                _zoom = 1.0f;
+                _panOffset = PointF.Empty;
+                UpdateWindowTitleAndInfo();
+                _viewerCanvas.Invalidate();
                 _lbThumbnails.Invalidate();
                 return;
             }
@@ -1852,6 +1973,17 @@ namespace LightView
                     item.FileName,
                     kindStr,
                     sizeStr,
+                    _currentIndex + 1,
+                    _photos.Count);
+                return;
+            }
+
+            if (item.IsDocument)
+            {
+                _lblPhotoInfo.Text = string.Format(
+                    "檔名：{0}\n類型：📄 文件預覽 ({1})\n項目：第 {2} / {3} 個\n（雙擊或按 Enter 原生開啟）",
+                    item.FileName,
+                    Path.GetExtension(item.FilePath).ToUpperInvariant(),
                     _currentIndex + 1,
                     _photos.Count);
                 return;
@@ -2246,10 +2378,22 @@ namespace LightView
 
         private void RotateCurrent(int degrees)
         {
-            if (_currentIndex < 0) return;
+            if (_currentIndex < 0 || _currentIndex >= _photos.Count) return;
+
+            PhotoItem cur = _photos[_currentIndex];
+            if (cur.IsVideo && _mediaPlayer != null && _mediaPlayer.Visible)
+            {
+                cur.Adjustment.Rotation = (cur.Adjustment.Rotation + degrees + 360) % 360;
+                int newAngle = _mediaPlayer.RotateVideoBy(degrees);
+                ShowToast(string.Format("🔄 影片已旋轉至 {0}°", newAngle));
+                return;
+            }
+            if (cur.IsDocument) return;
+
             List<PhotoItem> targets = GetTargetPhotosForAdjustment();
             foreach (PhotoItem p in targets)
             {
+                if (p.IsMedia || p.IsDocument) continue;
                 p.Adjustment.Rotation = (p.Adjustment.Rotation + degrees + 360) % 360;
                 p.ExportedSinceLastEdit = false;
                 p.UpdateAdjustedThumbnail();
@@ -2636,6 +2780,11 @@ namespace LightView
 
         private void OpenAnnotateAndCropDialog()
         {
+            if (_currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsDocument)
+            {
+                try { Process.Start(_photos[_currentIndex].FilePath); } catch { }
+                return;
+            }
             if (_currentAdjustedBitmap == null || _currentIndex < 0)
             {
                 OpenFilesDialog();
@@ -2720,7 +2869,7 @@ namespace LightView
             List<string> imgPaths = new List<string>();
             foreach (PhotoItem p in _photos)
             {
-                if (!p.IsMedia && File.Exists(p.FilePath))
+                if (p.IsImage && File.Exists(p.FilePath))
                     imgPaths.Add(p.FilePath);
             }
 
@@ -2728,11 +2877,11 @@ namespace LightView
             {
                 OpenFolderDialog();
                 foreach (PhotoItem p in _photos)
-                    if (!p.IsMedia && File.Exists(p.FilePath)) imgPaths.Add(p.FilePath);
+                    if (p.IsImage && File.Exists(p.FilePath)) imgPaths.Add(p.FilePath);
                 if (imgPaths.Count == 0) return;
             }
 
-            string currentPhotoPath = (_currentIndex >= 0 && _currentIndex < _photos.Count && !_photos[_currentIndex].IsMedia)
+            string currentPhotoPath = (_currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsImage)
                 ? _photos[_currentIndex].FilePath
                 : imgPaths[0];
 
@@ -2785,17 +2934,17 @@ namespace LightView
             List<PhotoItem> selectedPhotos = new List<PhotoItem>();
             foreach (PhotoItem p in _photos)
             {
-                if (p.Selected && !p.IsMedia)
+                if (p.Selected && p.IsImage)
                     selectedPhotos.Add(p);
             }
-            if (selectedPhotos.Count == 0 && _currentIndex >= 0 && _currentIndex < _photos.Count && !_photos[_currentIndex].IsMedia)
+            if (selectedPhotos.Count == 0 && _currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsImage)
             {
                 selectedPhotos.Add(_photos[_currentIndex]);
             }
             if (selectedPhotos.Count == 0)
             {
                 foreach (PhotoItem p in _photos)
-                    if (!p.IsMedia) selectedPhotos.Add(p);
+                    if (p.IsImage) selectedPhotos.Add(p);
             }
 
             if (selectedPhotos.Count == 0)
@@ -3185,6 +3334,11 @@ namespace LightView
             else if (e.KeyCode == Keys.A && !e.Control)
             {
                 RunAutoExposure();
+                e.Handled = true;
+            }
+            else if (e.KeyCode == Keys.Enter && _currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsDocument)
+            {
+                try { Process.Start(_photos[_currentIndex].FilePath); } catch { }
                 e.Handled = true;
             }
             else if (e.KeyCode == Keys.R && !e.Control)
