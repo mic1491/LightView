@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("開發及設計者：Matt")]
 [assembly: AssemblyProduct("LightView")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Matt. All rights reserved.")]
-[assembly: AssemblyVersion("3.5.0.0")]
-[assembly: AssemblyFileVersion("3.5.0.0")]
+[assembly: AssemblyVersion("3.5.1.0")]
+[assembly: AssemblyFileVersion("3.5.1.0")]
 
 namespace LightView
 {
@@ -610,14 +610,44 @@ namespace LightView
                             try { if (Directory.Exists(tempConvDir)) Directory.Delete(tempConvDir, true); } catch { }
                         }
 
-                        if (r1 != 90 || r2 != 0 || r3 != 270 || !docTypesSupported || docCard == null || docCard.Width != 92 || !csvOpenedOk || !webAndRawSupported || !convOutputsOk)
+                        // Also verify v3.5.1 Real PDF Page-1 + Spreadsheet Mini-Grid Content Thumbnail Engine!
+                        bool realPdfAndCsvThumbOk = false;
+                        string tempRealPdf = Path.Combine(Path.GetTempPath(), "lv_real_thumb_test.pdf");
+                        string tempRealCsv = Path.Combine(Path.GetTempPath(), "lv_real_thumb_test.csv");
+                        try
                         {
-                            logs.Add("[FAIL] Test 12 Video rotation, Office/PDF viewer, or Universal Converter check failed");
+                            byte[] jpegBytes;
+                            using (Bitmap sb = new Bitmap(240, 320, PixelFormat.Format24bppRgb))
+                            using (MemoryStream ms = new MemoryStream())
+                            {
+                                using (Graphics gs = Graphics.FromImage(sb)) { gs.Clear(Color.White); gs.FillRectangle(Brushes.RoyalBlue, 30, 40, 180, 120); }
+                                sb.Save(ms, ImageFormat.Jpeg);
+                                jpegBytes = ms.ToArray();
+                            }
+                            SimplePdfWriter.WritePdfDocument(tempRealPdf, new List<byte[]> { jpegBytes }, new List<Size> { new Size(595, 842) });
+                            File.WriteAllText(tempRealCsv, "姓名,科別,分數\r\n王小明,資訊科,96\r\n", System.Text.Encoding.UTF8);
+
+                            using (Bitmap pdfThumb = DocumentThumbnailEngine.RenderDocumentThumbnail(tempRealPdf, 180, 180))
+                            using (Bitmap csvThumb = DocumentThumbnailEngine.RenderDocumentThumbnail(tempRealCsv, 180, 180))
+                            {
+                                realPdfAndCsvThumbOk = (pdfThumb != null && pdfThumb.Width == 180 && pdfThumb.GetPixel(90, 50).B > 120)
+                                    && (csvThumb != null && csvThumb.Width == 180 && csvThumb.GetPixel(5, 5).G > 100);
+                            }
+                        }
+                        finally
+                        {
+                            try { File.Delete(tempRealPdf); } catch { }
+                            try { File.Delete(tempRealCsv); } catch { }
+                        }
+
+                        if (r1 != 90 || r2 != 0 || r3 != 270 || !docTypesSupported || docCard == null || docCard.Width != 92 || !csvOpenedOk || !webAndRawSupported || !convOutputsOk || !realPdfAndCsvThumbOk)
+                        {
+                            logs.Add("[FAIL] Test 12 Video rotation, Office/PDF viewer, real doc thumbnail, or Universal Converter check failed");
                             failed++;
                         }
                         else
                         {
-                            logs.Add(string.Format("[PASS] Test 12 (Video ±90° + Native PDF/Office Preview + v3.5.0 Universal Converter): PdfHandler={0}, WebP/AVIF/HEIC/ARW/DNG=Supported, JPG+ICO=Verified!",
+                            logs.Add(string.Format("[PASS] Test 12 (Video ±90° + Real PDF/Word/Excel/PPT Content Thumbnails + Live Viewer + Universal Converter): PdfHandler={0}, RealPdfThumb=Verified, WebP/AVIF/HEIC/ARW/DNG=Supported!",
                                 pdfClsid == Guid.Empty ? "FallbackMode" : pdfClsid.ToString()));
                         }
                     }

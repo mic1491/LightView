@@ -115,7 +115,7 @@ namespace LightView
             }
         }
 
-        public const string AppVersion = "v3.5.0";
+        public const string AppVersion = "v3.5.1";
         public const string AppAuthor = "Matt";
 
         private void InitializeComponent()

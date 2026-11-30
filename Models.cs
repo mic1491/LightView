@@ -514,7 +514,16 @@ namespace LightView
                 return audioThumb;
             }
 
+            // 0. For Document files (PDF / Word .doc/.docx / Excel .xls/.xlsx/.csv / PowerPoint .ppt/.pptx):
+            // Render REAL visual content thumbnails first (WinRT PDF page-1 rasterizer + OpenXML/OLE2 real text & spreadsheet grid cards!)
+            if (kind == MediaItemKind.Document)
+            {
+                Bitmap realDocThumb = DocumentThumbnailEngine.RenderDocumentThumbnail(path, tw, th);
+                if (realDocThumb != null) return realDocThumb;
+            }
+
             // 1. Fastest path: Windows Shell Hardware Thumbnail Cache (<1ms per photo OR video frame!)
+            // Use SIIGBF_THUMBNAILONLY (0x08) for Documents so Windows NEVER hands back a black-alpha file icon!
             try
             {
                 IShellItemImageFactory factory;
@@ -523,8 +532,8 @@ namespace LightView
                 if (hr == 0 && factory != null)
                 {
                     IntPtr hBmp = IntPtr.Zero;
-                    // 0x01 = SIIGBF_BIGGERSIZEOK
-                    hr = factory.GetImage(new Win32Size(tw, th), 0x01, out hBmp);
+                    int flags = (kind == MediaItemKind.Document) ? 0x08 : 0x01;
+                    hr = factory.GetImage(new Win32Size(tw, th), flags, out hBmp);
                     Marshal.FinalReleaseComObject(factory);
                     if (hr == 0 && hBmp != IntPtr.Zero)
                     {
@@ -705,27 +714,39 @@ namespace LightView
             }
         }
 
-        // High-resolution document preview card (requests 512px real first-page Windows Shell thumbnail for PDF/Word/Excel/PPT!)
+        // High-resolution document preview card (renders real PDF page-1 or crisp 520px document content card!)
         public static Bitmap LoadHighResDocumentPreview(string path)
         {
             Bitmap pageBmp = null;
-            try
+            string ext = Path.GetExtension(path ?? "").ToLowerInvariant();
+            if (ext == ".pdf")
             {
-                IShellItemImageFactory factory;
-                Guid iid = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b");
-                if (SHCreateItemFromParsingName(path, IntPtr.Zero, iid, out factory) == 0 && factory != null)
+                pageBmp = DocumentThumbnailEngine.RenderPdfPageBitmap(path, 0, 720, 720, 720, false);
+            }
+            if (pageBmp == null)
+            {
+                pageBmp = DocumentThumbnailEngine.RenderDocumentThumbnail(path, 520, 580);
+            }
+            if (pageBmp == null)
+            {
+                try
                 {
-                    IntPtr hBmp = IntPtr.Zero;
-                    int hr = factory.GetImage(new Win32Size(512, 512), 0x01, out hBmp);
-                    Marshal.FinalReleaseComObject(factory);
-                    if (hr == 0 && hBmp != IntPtr.Zero)
+                    IShellItemImageFactory factory;
+                    Guid iid = new Guid("bcc18b79-ba16-442f-80c4-8a59c30c463b");
+                    if (SHCreateItemFromParsingName(path, IntPtr.Zero, iid, out factory) == 0 && factory != null)
                     {
-                        try { pageBmp = new Bitmap(Image.FromHbitmap(hBmp)); }
-                        finally { DeleteObject(hBmp); }
+                        IntPtr hBmp = IntPtr.Zero;
+                        int hr = factory.GetImage(new Win32Size(512, 512), 0x08, out hBmp);
+                        Marshal.FinalReleaseComObject(factory);
+                        if (hr == 0 && hBmp != IntPtr.Zero)
+                        {
+                            try { pageBmp = new Bitmap(Image.FromHbitmap(hBmp)); }
+                            finally { DeleteObject(hBmp); }
+                        }
                     }
                 }
+                catch { }
             }
-            catch { }
 
             string tag;
             Color c1, c2;

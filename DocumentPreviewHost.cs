@@ -563,15 +563,33 @@ namespace LightView
                     _lblEngineStatus.Text = "📊 內建極速試算表閱讀器（支援捲動瀏覽 · 可隨時點右側用 Excel 開啟編輯）";
                     _fallbackControl = BuildCsvGridControl(filePath);
                 }
-                else if (ext == ".xlsx")
+                else if (ext == ".xlsx" || ext == ".xls")
                 {
-                    _lblEngineStatus.Text = "📊 內建免安裝 Excel (.xlsx) 試算表閱讀器（支援多分頁表格內容檢視）";
-                    _fallbackControl = BuildXlsxTabControl(filePath);
+                    if (ext == ".xlsx" && IsZipMagic(filePath))
+                    {
+                        _lblEngineStatus.Text = "📊 內建免安裝 Excel (.xlsx) 試算表閱讀器（支援多分頁表格內容檢視）";
+                        _fallbackControl = BuildXlsxTabControl(filePath);
+                    }
+                    else
+                    {
+                        string sheetName;
+                        List<List<string>> rows = DocumentThumbnailEngine.ExtractOle2XlsRows(filePath, 400, 30, out sheetName);
+                        _lblEngineStatus.Text = "📊 內建免安裝 Excel (.xls) 二進位試算表閱讀器";
+                        _fallbackControl = BuildRowsGridControl(rows, sheetName);
+                    }
                 }
-                else if (ext == ".docx")
+                else if (ext == ".docx" || ext == ".doc")
                 {
-                    _lblEngineStatus.Text = "📝 內建免安裝 Word (.docx) 文件內容閱讀器（提取完整段落與表格文字）";
-                    _fallbackControl = BuildRichTextControl(ExtractDocxPlainText(filePath));
+                    if (ext == ".docx" && IsZipMagic(filePath))
+                    {
+                        _lblEngineStatus.Text = "📝 內建免安裝 Word (.docx) 文件內容閱讀器（提取完整段落與表格文字）";
+                        _fallbackControl = BuildRichTextControl(ExtractDocxPlainText(filePath));
+                    }
+                    else
+                    {
+                        _lblEngineStatus.Text = "📝 內建免安裝 Word (.doc) 文件內容閱讀器";
+                        _fallbackControl = BuildRichTextControl(DocumentThumbnailEngine.ExtractOle2DocFullText(filePath));
+                    }
                 }
                 else if (ext == ".pptx")
                 {
@@ -580,7 +598,7 @@ namespace LightView
                 }
                 else
                 {
-                    _lblEngineStatus.Text = "📄 高解析度首頁縮圖預覽（點擊右上角「🚀 用原生程式開啟編輯」檢視完整內容）";
+                    _lblEngineStatus.Text = "📄 高解析度首頁預覽（點擊右上角「🚀 用原生程式開啟編輯」檢視完整內容）";
                     _fallbackControl = BuildImageCardFallbackControl(filePath);
                 }
 
@@ -598,6 +616,45 @@ namespace LightView
                 _fallbackControl.Dock = DockStyle.Fill;
                 _previewSurface.Controls.Add(_fallbackControl);
             }
+        }
+
+        private static bool IsZipMagic(string path)
+        {
+            try
+            {
+                byte[] b = new byte[4];
+                using (FileStream fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                {
+                    if (fs.Read(b, 0, 4) < 4) return false;
+                }
+                return b[0] == 0x50 && b[1] == 0x4B;
+            }
+            catch { return false; }
+        }
+
+        private static Control BuildRowsGridControl(List<List<string>> rows, string sheetTitle)
+        {
+            if (rows == null || rows.Count == 0)
+                return BuildRichTextControl("（無法從此 Excel 檔案讀取表格資料，請點右上角「用原生程式開啟編輯」）");
+
+            int maxCol = 0;
+            foreach (List<string> r in rows) if (r != null && r.Count > maxCol) maxCol = r.Count;
+            if (maxCol == 0)
+                return BuildRichTextControl("（此工作表無資料）");
+
+            DataGridView dgv = CreateStyledGrid();
+            for (int c = 0; c < maxCol; c++)
+                dgv.Columns.Add("c" + c, GetExcelColumnName(c));
+
+            for (int r = 0; r < rows.Count; r++)
+            {
+                object[] vals = new object[maxCol];
+                for (int c = 0; c < maxCol; c++)
+                    vals[c] = (rows[r] != null && c < rows[r].Count) ? (rows[r][c] ?? "") : "";
+                int idx = dgv.Rows.Add(vals);
+                dgv.Rows[idx].HeaderCell.Value = (r + 1).ToString();
+            }
+            return dgv;
         }
 
         private static Control BuildImageCardFallbackControl(string filePath)
