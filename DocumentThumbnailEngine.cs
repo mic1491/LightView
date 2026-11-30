@@ -112,6 +112,18 @@ namespace LightView
 
         #region Native Windows 10/11 WinRT PDF Renderer
 
+        public static int GetPdfPageCount(string pdfPath)
+        {
+            try
+            {
+                StorageFile file = AwaitWinRtOp(StorageFile.GetFileFromPathAsync(pdfPath), 8000);
+                if (file == null) return 0;
+                PdfDocument pdf = AwaitWinRtOp(PdfDocument.LoadFromFileAsync(file), 8000);
+                return (pdf != null) ? (int)pdf.PageCount : 0;
+            }
+            catch { return 0; }
+        }
+
         public static Bitmap RenderPdfPage1Thumbnail(string pdfPath, int tw, int th)
         {
             return RenderPdfPageBitmap(pdfPath, 0, Math.Max(tw, th) * 2, tw, th, true);
@@ -516,7 +528,7 @@ namespace LightView
             return lines;
         }
 
-        private static List<List<string>> ExtractXlsxRows(string xlsxPath, int maxRows, int maxCols, out string sheetTitle)
+        public static List<List<string>> ExtractXlsxRows(string xlsxPath, int maxRows, int maxCols, out string sheetTitle)
         {
             sheetTitle = "";
             List<List<string>> result = new List<List<string>>();
@@ -626,7 +638,7 @@ namespace LightView
             return result;
         }
 
-        private static List<List<string>> ExtractCsvRows(string csvPath, int maxRows, int maxCols, out string sheetTitle)
+        public static List<List<string>> ExtractCsvRows(string csvPath, int maxRows, int maxCols, out string sheetTitle)
         {
             sheetTitle = Path.GetFileName(csvPath);
             List<List<string>> result = new List<List<string>>();

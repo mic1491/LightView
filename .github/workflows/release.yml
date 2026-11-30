@@ -19,17 +19,19 @@ jobs:
       - name: Create GitHub Release with Downloadable EXE Assets
         uses: softprops/action-gh-release@v2
         with:
-          name: "🌸 LightView 全能影音工作室 v3.5.2 (${{ github.ref_name }}) · Designed by Matt"
+          name: "🌸 LightView 全能影音工作室 v3.6.0 (${{ github.ref_name }}) · Designed by Matt"
           body: |
             > **版本號**：`${{ github.ref_name }}` ｜ **開發及設計者**：**Matt**
 
             ## 📥 直接下載執行檔 (Windows 10 / 11 免安裝單一執行檔)
             點擊下方 **Assets** 裡的 **`LightView_Apple清新版.exe`** 或 **`LightView.exe`** 即可直接下載使用！
 
-            ### ✨ v3.5.2 全新「縮圖牆原位播放音樂與影片」＋「雙擊無縫放大」
-            * 🎬 **縮圖牆內直接播影片 / 聽音樂**：點選縮圖牆中的影片，直接就在該卡片格子裡即時播放（捲動離開視野還會貼心縮進右下角子母畫面 PiP 小窗繼續播）；點選音樂直接顯示「🔊 播放中」與底部極簡控制列（支援暫停、快退/快轉、進度條、音量、倍速、連播與「⏹」停止），不必離開縮圖牆就能邊看資料夾邊聽歌或看片！
-            * 🔍 **雙擊無縫接軌放大檢視**：看到喜歡的畫面想放大看，直接**雙擊**正在播放的影片或音樂卡片，系統會**完全不中斷、不重讀進度**直接平滑放大至全工作區（按 `Esc` 返回縮圖牆）。
-            * 📄 **PDF / Word / Excel / PowerPoint 真實內容縮圖 (`v3.5.1`)** + **內嵌多頁閱讀** + **一鍵萬用圖片轉檔 (`Ctrl+H`)** + **純淨輪播 (`Shift+F5`)**。
+            ### ✨ v3.6.0 全新「文件列印與多頁預覽工作室 (`DocumentPrintDialog`)」
+            * 🖨️ **PDF / Word / Excel / PowerPoint 專屬列印與逐頁預覽**：選取或打開文件後按 **`Ctrl+P`**、點擊工具列「**列印**」或閱讀器頂部的「**🖨️ 列印此文件**」，即自動開啟文件專屬列印工作室！
+            * 📖 **即時逐頁預覽 (`◀ 上一頁 / 下一頁 ▶`)**：
+              * **PDF**：透過 Windows 原生 `Windows.Data.Pdf` 高畫質渲染每一頁預覽與列印，支援自訂頁碼範圍（例如 `1, 3-5`）、直/橫式與份數。
+              * **Word / Excel / PowerPoint**：同時提供 **「依預覽畫面直接分頁列印（免開 Office）」** 與 **「呼叫原生 Office / Acrobat 原版格式列印（完整保留原始表格與字型）」** 兩種模式任選！
+            * 🎬 **保留全部旗艦體驗**：縮圖牆內直接播放音樂與影片＋雙擊無縫放大 (`v3.5.2`)、PDF/Office 真實內容縮圖 (`v3.5.1`)、一鍵萬用轉檔 (`Ctrl+H`)、純淨輪播 (`Shift+F5`)、H.264 MP4/GIF 後製與防廣告長截圖。
           files: |
             LightView_Apple清新版.exe
             LightView.exe

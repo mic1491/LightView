@@ -24,6 +24,7 @@ namespace LightView
         private Label _lblBadge;
         private Label _lblFileName;
         private Label _lblEngineStatus;
+        private AppleButton _btnPrintDoc;
         private AppleButton _btnOpenExternal;
         private AppleButton _btnBackToGrid;
         private Panel _previewSurface;
@@ -176,10 +177,23 @@ namespace LightView
                 Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right
             };
 
+            _btnPrintDoc = new AppleButton
+            {
+                Text = "🖨️ 列印此文件",
+                Size = new Size(118, 30),
+                CornerRadius = 8f,
+                IsPrimary = true,
+                BaseColor = AppleTheme.AccentGreen,
+                HoverColor = AppleTheme.AccentGreenHover,
+                Font = new Font("Microsoft JhengHei UI", 8.5f, FontStyle.Bold),
+                Anchor = AnchorStyles.Top | AnchorStyles.Right
+            };
+            _btnPrintDoc.Click += (s, e) => OpenPrintDialogForCurrentDocument();
+
             _btnOpenExternal = new AppleButton
             {
-                Text = "🚀 用原生程式開啟編輯",
-                Size = new Size(156, 30),
+                Text = "🚀 原生程式開啟",
+                Size = new Size(124, 30),
                 CornerRadius = 8f,
                 IsPrimary = true,
                 BaseColor = AppleTheme.AccentBlue,
@@ -211,6 +225,7 @@ namespace LightView
             _headerBar.Controls.Add(_lblBadge);
             _headerBar.Controls.Add(_lblFileName);
             _headerBar.Controls.Add(_lblEngineStatus);
+            _headerBar.Controls.Add(_btnPrintDoc);
             _headerBar.Controls.Add(_btnOpenExternal);
             _headerBar.Controls.Add(_btnBackToGrid);
             _headerBar.Resize += (s, e) => LayoutHeaderButtons();
@@ -230,13 +245,23 @@ namespace LightView
             LayoutHeaderButtons();
         }
 
+        public void OpenPrintDialogForCurrentDocument()
+        {
+            if (string.IsNullOrEmpty(_currentFilePath) || !File.Exists(_currentFilePath)) return;
+            using (DocumentPrintDialog dlg = new DocumentPrintDialog(_currentFilePath))
+            {
+                dlg.ShowDialog(this.FindForm());
+            }
+        }
+
         private void LayoutHeaderButtons()
         {
-            if (_headerBar == null || _btnBackToGrid == null || _btnOpenExternal == null) return;
+            if (_headerBar == null || _btnBackToGrid == null || _btnOpenExternal == null || _btnPrintDoc == null) return;
             int w = _headerBar.ClientSize.Width;
             _btnBackToGrid.Location = new Point(w - _btnBackToGrid.Width - 12, 7);
             _btnOpenExternal.Location = new Point(_btnBackToGrid.Left - _btnOpenExternal.Width - 8, 7);
-            int textW = Math.Max(120, _btnOpenExternal.Left - 88);
+            _btnPrintDoc.Location = new Point(_btnOpenExternal.Left - _btnPrintDoc.Width - 8, 7);
+            int textW = Math.Max(100, _btnPrintDoc.Left - 88);
             _lblFileName.Width = textW;
             _lblEngineStatus.Width = textW;
         }

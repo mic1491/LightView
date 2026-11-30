@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("開發及設計者：Matt")]
 [assembly: AssemblyProduct("LightView")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Matt. All rights reserved.")]
-[assembly: AssemblyVersion("3.5.2.0")]
-[assembly: AssemblyFileVersion("3.5.2.0")]
+[assembly: AssemblyVersion("3.6.0.0")]
+[assembly: AssemblyFileVersion("3.6.0.0")]
 
 namespace LightView
 {
@@ -638,9 +638,17 @@ namespace LightView
 
                             using (Bitmap pdfThumb = DocumentThumbnailEngine.RenderDocumentThumbnail(tempRealPdf, 180, 180))
                             using (Bitmap csvThumb = DocumentThumbnailEngine.RenderDocumentThumbnail(tempRealCsv, 180, 180))
+                            using (DocumentPrintDialog pdfPrintDlg = new DocumentPrintDialog(tempRealPdf))
+                            using (DocumentPrintDialog csvPrintDlg = new DocumentPrintDialog(tempRealCsv))
+                            using (Bitmap printPageBmp = new Bitmap(400, 560, PixelFormat.Format24bppRgb))
+                            using (Graphics pg = Graphics.FromImage(printPageBmp))
                             {
+                                pg.Clear(Color.White);
+                                pdfPrintDlg.RenderDocumentPageToGraphics(pg, new RectangleF(10, 10, 380, 540), 0, true);
+                                bool pdfRendered = (printPageBmp.GetPixel(200, 100).B > 120);
                                 realPdfAndCsvThumbOk = (pdfThumb != null && pdfThumb.Width == 180 && pdfThumb.GetPixel(90, 50).B > 120)
-                                    && (csvThumb != null && csvThumb.Width == 180 && csvThumb.GetPixel(5, 5).G > 100);
+                                    && (csvThumb != null && csvThumb.Width == 180 && csvThumb.GetPixel(5, 5).G > 100)
+                                    && pdfPrintDlg.TotalPages == 1 && csvPrintDlg.TotalPages >= 1 && pdfRendered;
                             }
                         }
                         finally

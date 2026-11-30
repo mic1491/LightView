@@ -120,7 +120,7 @@ namespace LightView
             }
         }
 
-        public const string AppVersion = "v3.5.2";
+        public const string AppVersion = "v3.6.0";
         public const string AppAuthor = "Matt";
 
         private void InitializeComponent()
@@ -188,7 +188,7 @@ namespace LightView
             reg(new ToolbarToolDef { Id = "heic", ShortLabel = "萬用轉檔", MenuLabel = "🔄  一鍵萬用轉檔 (WebP / AVIF / HEIC / RAW ➔ JPG / PNG / ICO / PDF)   (Ctrl+H)", Tooltip = "一鍵將網頁 WebP、AVIF、JFIF、手機 HEIC 與相機 RAW 批次轉成 JPG / PNG / BMP / TIFF / ICO / PDF (Ctrl+H)", IconType = AppleIconType.iPhone, IconColor = AppleTheme.AccentOrange, ButtonWidth = 96, ExecuteAction = () => ConvertHeicToJpgAction() });
             reg(new ToolbarToolDef { Id = "pdf", ShortLabel = "轉PDF", MenuLabel = "📄  照片批次轉 PDF 檔案   (Ctrl+Shift+P)", Tooltip = "將照片批次轉成 PDF (Ctrl+Shift+P)", IconType = AppleIconType.PdfDoc, IconColor = AppleTheme.AccentPink, ButtonWidth = 82, ExecuteAction = () => OpenPdfDialog() });
             reg(new ToolbarToolDef { Id = "autoexp", ShortLabel = "自動曝光", MenuLabel = "🪄  自動最佳化曝光   (A)", Tooltip = "一鍵自動最佳化曝光與陰影 (A)", IconType = AppleIconType.Sparkles, IconColor = AppleTheme.AccentOrange, ButtonWidth = 96, ExecuteAction = () => RunAutoExposure() });
-            reg(new ToolbarToolDef { Id = "print", ShortLabel = "相片列印", MenuLabel = "🖨️  經典多版面相片列印 (全頁/半頁/4格/9格/35格縮圖)   (Ctrl+P)", Tooltip = "經典多版面相片列印（全頁、1/2半頁、4格、6格、9格、20/35格縮圖，Ctrl+P）", IconType = AppleIconType.Printer, IconColor = AppleTheme.TextPrimary, ButtonWidth = 94, ExecuteAction = () => PrintCurrentPhoto() });
+            reg(new ToolbarToolDef { Id = "print", ShortLabel = "列印", MenuLabel = "🖨️  列印相片多版面 / PDF・Word・Excel 文件多頁預覽列印   (Ctrl+P)", Tooltip = "相片多版面列印，或對選取的 PDF / Word / Excel / PPT 開啟文件多頁預覽與列印 (Ctrl+P)", IconType = AppleIconType.Printer, IconColor = AppleTheme.TextPrimary, ButtonWidth = 76, ExecuteAction = () => PrintCurrentPhoto() });
             reg(new ToolbarToolDef { Id = "theme", ShortLabel = "日夜模式", MenuLabel = "🌗  切換蘋果白晝 / 暗夜深邃模式   (D)", Tooltip = "一鍵切換清爽蘋果白晝模式與 macOS 暗夜深邃護眼模式 (快速鍵 D)", IconType = AppleIconType.Sparkles, IconColor = Color.FromArgb(245, 158, 11), ButtonWidth = 94, ExecuteAction = () => ToggleLightDarkTheme() });
             reg(new ToolbarToolDef { Id = "assoc", ShortLabel = "檔案關聯", MenuLabel = "🔗  PotPlayer 風格一鍵檔案關聯設定…", Tooltip = "PotPlayer 風格一鍵設定圖片、影片、音樂、DVD/藍光檔案關聯", IconType = AppleIconType.LinkAssoc, IconColor = AppleTheme.AccentBlue, ButtonWidth = 96, ExecuteAction = () => RegisterAsDefaultViewer() });
 
@@ -1261,7 +1261,7 @@ namespace LightView
             AddAppleMenuItem(gridCms, "▶ 從此張開始播放蘋果動態投影片 (Shift+F5)", (s, e) => StartSlideshowFromCurrentPhoto());
             gridCms.Items.Add(new ToolStripSeparator());
             AddAppleMenuItem(gridCms, "🔄 一鍵萬用轉檔 (WebP / AVIF / HEIC / RAW ➔ JPG / PNG)…", (s, e) => ConvertHeicToJpgAction());
-            AddAppleMenuItem(gridCms, "🖨️ 多版面相片列印 (Ctrl+P)…", (s, e) => PrintCurrentPhoto());
+            AddAppleMenuItem(gridCms, "🖨️ 列印選取的照片或文件 (Ctrl+P)…", (s, e) => PrintCurrentPhoto());
             AddAppleMenuItem(gridCms, "💾 批次匯出 / 轉小檔 (Ctrl+E)…", (s, e) => OpenExportDialog(false));
             AddAppleMenuItem(gridCms, "📄 轉成 PDF 檔案 (Ctrl+Shift+P)…", (s, e) => OpenPdfDialog());
             AddAppleMenuItem(gridCms, "🎞️ 多張照片合成動態 GIF…", (s, e) => OpenGifMakerDialog());
@@ -3320,13 +3320,40 @@ namespace LightView
                 if (_photos.Count == 0) return;
             }
 
-            // Collect selected non-media photos; if only 1 photo is selected (or none), include either the selected photo or all album photos cleanly
+            // 1. If currently open/focused item is a Document (PDF / Word / Excel / PPT / CSV), open the Document Print & Multi-Page Preview Studio!
+            if (_currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsDocument)
+            {
+                PhotoItem docItem = _photos[_currentIndex];
+                if (File.Exists(docItem.FilePath))
+                {
+                    using (DocumentPrintDialog docPrint = new DocumentPrintDialog(docItem.FilePath))
+                    {
+                        if (docPrint.ShowDialog(this) == DialogResult.OK && docPrint.DidPrint)
+                            ShowToast("🖨️ 已送出文件列印工作：" + docItem.FileName);
+                    }
+                    return;
+                }
+            }
+
+            // 2. Check if user multi-selected Documents inside the Grid
+            List<PhotoItem> selectedDocs = new List<PhotoItem>();
             List<PhotoItem> selectedPhotos = new List<PhotoItem>();
             foreach (PhotoItem p in _photos)
             {
-                if (p.Selected && p.IsImage)
-                    selectedPhotos.Add(p);
+                if (p.Selected && p.IsDocument) selectedDocs.Add(p);
+                if (p.Selected && p.IsImage) selectedPhotos.Add(p);
             }
+            if (selectedDocs.Count > 0 && selectedPhotos.Count == 0 && File.Exists(selectedDocs[0].FilePath))
+            {
+                using (DocumentPrintDialog docPrint = new DocumentPrintDialog(selectedDocs[0].FilePath))
+                {
+                    if (docPrint.ShowDialog(this) == DialogResult.OK && docPrint.DidPrint)
+                        ShowToast("🖨️ 已送出文件列印工作：" + selectedDocs[0].FileName);
+                }
+                return;
+            }
+
+            // 3. Collect selected/album Image photos for Classic Multi-Layout Photo Print
             if (selectedPhotos.Count == 0 && _currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsImage)
             {
                 selectedPhotos.Add(_photos[_currentIndex]);
@@ -3339,7 +3366,7 @@ namespace LightView
 
             if (selectedPhotos.Count == 0)
             {
-                MessageBox.Show(this, "目前載入的檔案為影片或音樂，請先開啟圖片照片再進行相片列印！", "LightView 相片列印", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show(this, "目前沒有可列印的相片或 PDF/Office 文件（請先選取圖片或文件）！", "LightView 列印", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 return;
             }
 
@@ -3584,6 +3611,11 @@ namespace LightView
             }
             if (_docPreviewHost != null && _docPreviewHost.Visible && _docPreviewHost.ContainsFocus)
             {
+                if (keyData == (Keys.Control | Keys.P))
+                {
+                    PrintCurrentPhoto();
+                    return true;
+                }
                 if (keyData == Keys.Escape && !_isFullScreen)
                 {
                     SetCenterViewMode(true);
