@@ -1,16 +1,16 @@
-# 🌸 LightView 全能影音工作室 (v3.5.1 終極旗艦版)
+# 🌸 LightView 全能影音工作室 (v3.5.2 終極旗艦版)
 
-> **版本號**：`v3.5.1` ｜ **開發及設計者**：**Matt**
+> **版本號**：`v3.5.2` ｜ **開發及設計者**：**Matt**
 
-**LightView 全能影音工作室 (v3.5.1)** 是一款採用 **Apple Photos / macOS Finder 經典雙欄架構（左側純粹資料夾樹 ＋ 右側自動展開大格縮圖牆）**、**PDF / Word (`.doc/.docx`) / Excel (`.xls/.xlsx/.csv`) / PowerPoint (`.ppt/.pptx`) 真實頁面內容縮圖與內嵌多頁閱讀器**、**一鍵萬用圖片轉檔中心（WebP / AVIF / HEIC / JFIF / 相機 RAW ➔ JPG / PNG / BMP / TIFF / ICO / PDF）**、**純淨基本轉場投影片輪播**、**白晝／暗夜雙主題**、**單一綠色 `.exe`（免安裝、零外部依賴）** 的 Windows 終極全能看圖、文件預覽、影片自動轉正播放、修圖標註馬賽克、桌布排版、多格列印、螢幕保護程式、螢幕錄影 H.264 MP4/GIF 後製與防廣告網頁長截圖旗艦軟體！
+**LightView 全能影音工作室 (v3.5.2)** 是一款採用 **Apple Photos / macOS Finder 經典雙欄架構（左側純粹資料夾樹 ＋ 右側大格縮圖牆，支援點擊縮圖直接播放音樂與影片、雙擊無縫放大）**、**PDF / Word (`.doc/.docx`) / Excel (`.xls/.xlsx/.csv`) / PowerPoint (`.ppt/.pptx`) 真實頁面內容縮圖與內嵌多頁閱讀器**、**一鍵萬用圖片轉檔中心（WebP / AVIF / HEIC / JFIF / 相機 RAW ➔ JPG / PNG / BMP / TIFF / ICO / PDF）**、**純淨基本轉場投影片輪播**、**白晝／暗夜雙主題**、**單一綠色 `.exe`（免安裝、零外部依賴）** 的 Windows 終極全能影音文件旗艦軟體！
 
 ---
 
 ## 📥 直接下載執行檔 (Direct Download)
 
 無須安裝，直接點擊下方連結即可下載單一獨立執行檔在 Windows 10 / 11 執行：
-* 👉 **[🚀 點此直接下載 `LightView_Apple清新版.exe` (v3.5.1 終極旗艦版)](https://github.com/mic1491/LightView/raw/main/LightView_Apple%E6%B8%85%E6%96%B0%E7%89%88.exe)**
-* 👉 **[📥 點此直接下載 `LightView.exe` (v3.5.1 標準檔名)](https://github.com/mic1491/LightView/raw/main/LightView.exe)**
+* 👉 **[🚀 點此直接下載 `LightView_Apple清新版.exe` (v3.5.2 終極旗艦版)](https://github.com/mic1491/LightView/raw/main/LightView_Apple%E6%B8%85%E6%96%B0%E7%89%88.exe)**
+* 👉 **[📥 點此直接下載 `LightView.exe` (v3.5.2 標準檔名)](https://github.com/mic1491/LightView/raw/main/LightView.exe)**
 * 👉 **[📦 前往 GitHub Releases 正式發行頁下載](https://github.com/mic1491/LightView/releases/latest)**
 
 ---

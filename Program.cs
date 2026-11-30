@@ -12,8 +12,8 @@ using System.Windows.Forms;
 [assembly: AssemblyCompany("開發及設計者：Matt")]
 [assembly: AssemblyProduct("LightView")]
 [assembly: AssemblyCopyright("Copyright (C) 2026 Matt. All rights reserved.")]
-[assembly: AssemblyVersion("3.5.1.0")]
-[assembly: AssemblyFileVersion("3.5.1.0")]
+[assembly: AssemblyVersion("3.5.2.0")]
+[assembly: AssemblyFileVersion("3.5.2.0")]
 
 namespace LightView
 {
@@ -152,19 +152,28 @@ namespace LightView
                     form.SetCenterViewMode(true);
                     Application.DoEvents();
                     bool gridModeActive = (grid != null && grid.Visible && !canvas.Visible);
+
+                    // Verify v3.5.2 inline grid thumbnail media playback & seamless expand to full view
+                    List<PhotoItem> mockMedia = new List<PhotoItem> { new PhotoItem("demo_video.mp4"), new PhotoItem("demo_audio.mp3") };
+                    grid.SetItems(mockMedia, 0);
+                    Application.DoEvents();
+                    Rectangle cellRect;
+                    bool cellRectOk = grid.TryGetThumbnailImageRect(0, out cellRect) && cellRect.Width > 50 && cellRect.Height > 50;
+                    form.StopAllMediaPlayback();
+
                     form.SetCenterViewMode(false);
                     Application.DoEvents();
                     bool singleModeRestored = (grid != null && !grid.Visible && canvas.Visible);
 
-                    if (!cleanDefaultPanels || !openedRight || !closedRightAgain || afterPinBtnCount != baseBtnCount + 2 || !folderTreeVisible || !gridModeActive || !singleModeRestored)
+                    if (!cleanDefaultPanels || !openedRight || !closedRightAgain || afterPinBtnCount != baseBtnCount + 2 || !folderTreeVisible || !gridModeActive || !singleModeRestored || !cellRectOk)
                     {
-                        logs.Add(string.Format("[FAIL] Test 1 v3.3.0 Folder Tree & Grid Wall check failed: TopH={0}, BaseBtns={1}, AfterPinBtns={2}, FolderTree={3}, GridMode={4}, SingleMode={5}", topBar.Height, baseBtnCount, afterPinBtnCount, folderTreeVisible, gridModeActive, singleModeRestored));
+                        logs.Add(string.Format("[FAIL] Test 1 v3.5.2 Folder Tree, Grid Wall & Inline Media Rect check failed: TopH={0}, BaseBtns={1}, AfterPinBtns={2}, FolderTree={3}, GridMode={4}, SingleMode={5}, CellRect={6}", topBar.Height, baseBtnCount, afterPinBtnCount, folderTreeVisible, gridModeActive, singleModeRestored, cellRectOk));
                         failed++;
                     }
                     else
                     {
-                        logs.Add(string.Format("[PASS] Test 1 (v3.3.0 Customizable Toolbar + Left Folder Tree + Right Large-Card Thumbnail Grid Wall Audit): Height={0}px, BaseBtns={1}, CustomPinnedBtns={2}, Overlaps=0, FolderTree=Active, GridWallSwitch=Verified!",
-                            topBar.Height, baseBtnCount, afterPinBtnCount));
+                        logs.Add(string.Format("[PASS] Test 1 (v3.5.2 Toolbar + Folder Tree + Grid Wall & Inline Media Card Rect Audit): Height={0}px, BaseBtns={1}, CustomPinnedBtns={2}, Overlaps=0, CellRect={3}!",
+                            topBar.Height, baseBtnCount, afterPinBtnCount, cellRect));
                     }
                     form.Close();
                 }

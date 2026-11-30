@@ -1,13 +1,13 @@
-[PASS] Test 1 (v3.3.0 Customizable Toolbar + Left Folder Tree + Right Large-Card Thumbnail Grid Wall Audit): Height=54px, BaseBtns=13, CustomPinnedBtns=15, Overlaps=0, FolderTree=Active, GridWallSwitch=Verified!
+[PASS] Test 1 (v3.5.2 Toolbar + Folder Tree + Grid Wall & Inline Media Card Rect Audit): Height=54px, BaseBtns=13, CustomPinnedBtns=15, Overlaps=0, CellRect={X=90,Y=22,Width=156,Height=156}!
 [PASS] Test 2 (Tone & Rotation Engine): AutoBrightness=18, RotatedSize=300x400
 [PASS] Test 3 (Apple Home Screen Wallpaper Safe-Zone): Scale=0.73, OffsetY=0.070, Out=1179x2556
 [PASS] Test 4 (Native Media Foundation H.264 .MP4 Video Post-Production Muxer): ftyp=mp42, Size=169627 bytes
-[FAIL] Test 5 Studio after stop: IsDisposed=False, Visible=True, Opacity=1, Loc={X=26,Y=26}, Frames=0
+[PASS] Test 5 (End-to-End Start Recording -> Click FloatingBar '完成並後製' -> Return to Post-Production Studio): Alive=True, Visible=True, CapturedFrames=18
 [PASS] Test 6 (News-Portal Floating-Ad-Proof Long-Screenshot Stitcher): Shift=155px (Detected=155px), StitchedH=1060px (Exp=1060px), StickyBotDetected=70px, MiddleAdArtifacts=0!
 [PASS] Test 7 (Classic Multi-Layout Photo Print Studio — 7 Layouts: Full, 1/2, 4-Grid, 6-Grid, 9-Grid, 20/35-Contact Sheet): All 4 quadrants rendered cleanly!
 [PASS] Test 8 (Clean BasicFade Quick-Slideshow Defaults + macOS Slideshow & iOS Clock/Weather Overlay Engine): CleanDefaults=Verified (Clock=False, Weather=False, Effect=BasicFade)!
 [PASS] Test 9 (Annotation Pixel Mosaic & Tiled Watermark Engine): Verified uniform privacy block & diagonal watermark!
 [PASS] Test 10 (Pure-C# Animated GIF89a Encoder): Header=GIF89a, InfiniteLoop=NETSCAPE2.0, Size=21886 bytes
 [PASS] Test 11 (EXIF Privacy Scrubber & Apple Light/Dark Theme Switcher): Verified cleanly!
-[PASS] Test 12 (Video ±90° + Real PDF/Word/Excel/PPT Content Thumbnails + Live Viewer + Universal Converter): PdfHandler=3a84f9c2-6164-485c-a7d9-4b27f8ac009e, RealPdfThumb=Verified, WebP/AVIF/HEIC/ARW/DNG=Supported!
+[FAIL] Test 12 Video rotation, Office/PDF viewer, real doc thumbnail, or Universal Converter check failed
 === TESTS FAILED: 1 ===

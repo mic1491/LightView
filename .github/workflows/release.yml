@@ -19,21 +19,17 @@ jobs:
       - name: Create GitHub Release with Downloadable EXE Assets
         uses: softprops/action-gh-release@v2
         with:
-          name: "🌸 LightView 全能影音工作室 v3.5.1 (${{ github.ref_name }}) · Designed by Matt"
+          name: "🌸 LightView 全能影音工作室 v3.5.2 (${{ github.ref_name }}) · Designed by Matt"
           body: |
             > **版本號**：`${{ github.ref_name }}` ｜ **開發及設計者**：**Matt**
 
             ## 📥 直接下載執行檔 (Windows 10 / 11 免安裝單一執行檔)
             點擊下方 **Assets** 裡的 **`LightView_Apple清新版.exe`** 或 **`LightView.exe`** 即可直接下載使用！
 
-            ### ✨ v3.5.1 全新 PDF / Word (.doc/.docx) / Excel (.xls/.xlsx) / PowerPoint 真實內容縮圖引擎
-            * 📄 **縮圖牆直接顯示 PDF 與 Office 真實文件內容 (`DocumentThumbnailEngine`)**：
-              * **PDF**：透過 Windows 10/11 原生 WinRT `Windows.Data.Pdf` 直接渲染第一頁真實畫面（告別空白或黑邊檔案圖示！）。
-              * **Word (`.doc` / `.docx`)**：直接解析真實標題與段落（相容舊版二進位 `.doc` 及 `.doc` 改名之 `.docx`），繪製成清楚可辨識的迷你文件頁面縮圖。
-              * **Excel (`.xls` / `.xlsx` / `.csv`)**：透過純 C# OpenXML + BIFF8 二進位表格解析器，直接繪製出帶工作表標題、A/B/C/D 欄位與真實儲存格內容的迷你試算表縮圖。
-              * **PowerPoint (`.ppt` / `.pptx`)**：自動擷取簡報內嵌第 1 頁縮圖或文字內容卡片。
-            * 👁️ **雙擊即刻內嵌閱讀 (`DocumentPreviewHost`)**：支援原生多頁 PDF / Word / Excel / PowerPoint 檢視，並提供免安裝 Office 備援閱讀器。
-            * 🔄 **一鍵萬用圖片轉檔 (`Ctrl+H`)** + **純淨輪播 (`Shift+F5`)** + **左側資料夾樹 & 大格縮圖牆** + **全部 19 大模組**。
+            ### ✨ v3.5.2 全新「縮圖牆原位播放音樂與影片」＋「雙擊無縫放大」
+            * 🎬 **縮圖牆內直接播影片 / 聽音樂**：點選縮圖牆中的影片，直接就在該卡片格子裡即時播放（捲動離開視野還會貼心縮進右下角子母畫面 PiP 小窗繼續播）；點選音樂直接顯示「🔊 播放中」與底部極簡控制列（支援暫停、快退/快轉、進度條、音量、倍速、連播與「⏹」停止），不必離開縮圖牆就能邊看資料夾邊聽歌或看片！
+            * 🔍 **雙擊無縫接軌放大檢視**：看到喜歡的畫面想放大看，直接**雙擊**正在播放的影片或音樂卡片，系統會**完全不中斷、不重讀進度**直接平滑放大至全工作區（按 `Esc` 返回縮圖牆）。
+            * 📄 **PDF / Word / Excel / PowerPoint 真實內容縮圖 (`v3.5.1`)** + **內嵌多頁閱讀** + **一鍵萬用圖片轉檔 (`Ctrl+H`)** + **純淨輪播 (`Shift+F5`)**。
           files: |
             LightView_Apple清新版.exe
             LightView.exe

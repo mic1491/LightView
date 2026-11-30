@@ -51,7 +51,11 @@ namespace LightView
         private AppleSlider _tbGridThumbSize;
         private AppleThumbnailGrid _thumbGrid;
         private DocumentPreviewHost _docPreviewHost;
+        private Panel _contentStage;
         private bool _isGridMode = false;
+        private int _inlinePlayingIndex = -1;
+        private long _lastGridMediaClickTick = 0;
+        private int _lastGridMediaClickIndex = -1;
         private string _currentFolderPathLoaded = "";
         private Panel _rightPanel;
         private AppleButton _btnToggleRightPanel;
@@ -77,6 +81,7 @@ namespace LightView
         private NativeMediaPlayerHost _mediaPlayer;
         private Panel _mediaControlBar;
         private AppleButton _btnMediaPlayPause;
+        private AppleButton _btnMediaStop;
         private AppleSlider _tbMediaSeek;
         private Label _lblMediaTime;
         private AppleSlider _tbMediaVolume;
@@ -115,7 +120,7 @@ namespace LightView
             }
         }
 
-        public const string AppVersion = "v3.5.1";
+        public const string AppVersion = "v3.5.2";
         public const string AppAuthor = "Matt";
 
         private void InitializeComponent()
@@ -1168,6 +1173,7 @@ namespace LightView
                 if (_thumbGrid != null)
                 {
                     _thumbGrid.ThumbSize = _tbGridThumbSize.Value;
+                    UpdateInlineGridPlayerLayout();
                 }
             };
             new ToolTip().SetToolTip(_tbGridThumbSize, "滑動調整右側縮圖卡片大小");
@@ -1214,6 +1220,20 @@ namespace LightView
                 {
                     _currentIndex = idx;
                     UpdateWindowTitleAndInfo();
+
+                    if (_isGridMode && (Control.ModifierKeys & (Keys.Control | Keys.Shift)) == 0)
+                    {
+                        PhotoItem selItem = _photos[idx];
+                        if (selItem.IsMedia)
+                        {
+                            StartInlineGridMedia(idx);
+                        }
+                        else if (_inlinePlayingIndex >= 0 && _inlinePlayingIndex < _photos.Count && _photos[_inlinePlayingIndex].IsVideo)
+                        {
+                            // Clicking a non-media card stops an active inline video preview (background audio continues until stopped)
+                            StopAllMediaPlayback();
+                        }
+                    }
                 }
             };
             _thumbGrid.ItemDoubleClicked += (s, idx) =>
@@ -1221,10 +1241,17 @@ namespace LightView
                 if (idx >= 0 && idx < _photos.Count)
                 {
                     _currentIndex = idx;
-                    SetCenterViewMode(false);
+                    if (_isGridMode && _inlinePlayingIndex == idx && _photos[idx].IsMedia)
+                        ExpandInlineMediaToFullView();
+                    else
+                        SetCenterViewMode(false);
                 }
             };
-            _thumbGrid.ViewportChanged += (s, e) => StartBackgroundThumbnailLoading();
+            _thumbGrid.ViewportChanged += (s, e) =>
+            {
+                StartBackgroundThumbnailLoading();
+                UpdateInlineGridPlayerLayout();
+            };
 
             ContextMenuStrip gridCms = new ContextMenuStrip { Renderer = new AppleMenuRenderer(), ShowImageMargin = false, BackColor = Color.White };
             AddAppleMenuItem(gridCms, "🖼️ 放大檢視 / 播放此項目 (雙擊或 Enter)", (s, e) =>
@@ -1263,7 +1290,14 @@ namespace LightView
             };
             _viewerCanvas.Resize += (s, e) => _viewerCanvas.Invalidate();
 
-            // Build Media Control Bar (docked at bottom of _viewerCanvas when playing Audio/Video/DVD/Blu-ray)
+            _contentStage = new Panel
+            {
+                Dock = DockStyle.Fill,
+                BackColor = AppleTheme.BgCanvas
+            };
+            _contentStage.Resize += (s, e) => UpdateInlineGridPlayerLayout();
+
+            // Build Media Control Bar (docked at bottom of _centerHost so it works seamlessly in BOTH Grid Inline mode and Full Single Viewer mode!)
             BuildMediaPlayerAndControlBar();
 
             ContextMenuStrip cms = new ContextMenuStrip();
@@ -1303,12 +1337,18 @@ namespace LightView
             };
             _docPreviewHost.ReturnToGridRequested += (s, e) => SetCenterViewMode(true);
 
-            _centerHost.Controls.Add(_thumbGrid);
-            _centerHost.Controls.Add(_docPreviewHost);
-            _centerHost.Controls.Add(_viewerCanvas);
+            _contentStage.Controls.Add(_thumbGrid);
+            _contentStage.Controls.Add(_docPreviewHost);
+            _contentStage.Controls.Add(_viewerCanvas);
+            _contentStage.Controls.Add(_mediaPlayer);
+            _viewerCanvas.BringToFront();
+
+            _centerHost.Controls.Add(_contentStage);
+            _centerHost.Controls.Add(_mediaControlBar);
             _centerHost.Controls.Add(_viewModeSubBar);
             _viewModeSubBar.SendToBack();
-            _viewerCanvas.BringToFront();
+            _mediaControlBar.SendToBack();
+            _contentStage.BringToFront();
 
             this.Controls.Add(_centerHost);
             _centerHost.BringToFront();
@@ -1317,37 +1357,11 @@ namespace LightView
         public void SetCenterViewMode(bool showGrid)
         {
             _isGridMode = showGrid;
-            if (_viewModeSubBar != null)
-            {
-                _viewModeSubBar.Visible = !_isFullScreen && (_photos.Count > 0 || !string.IsNullOrEmpty(_currentFolderPathLoaded));
-            }
-
-            if (_btnModeGrid != null && _btnModeSingle != null)
-            {
-                _btnModeGrid.IsPrimary = showGrid;
-                _btnModeGrid.BaseColor = showGrid ? AppleTheme.AccentBlue : AppleTheme.BgPill;
-                _btnModeGrid.HoverColor = showGrid ? AppleTheme.AccentBlueHover : AppleTheme.BgPillHover;
-                _btnModeGrid.ForeColor = showGrid ? Color.White : AppleTheme.TextPrimary;
-                _btnModeGrid.Invalidate();
-
-                _btnModeSingle.IsPrimary = !showGrid;
-                _btnModeSingle.BaseColor = !showGrid ? AppleTheme.AccentBlue : AppleTheme.BgPill;
-                _btnModeSingle.HoverColor = !showGrid ? AppleTheme.AccentBlueHover : AppleTheme.BgPillHover;
-                _btnModeSingle.ForeColor = !showGrid ? Color.White : AppleTheme.TextPrimary;
-                _btnModeSingle.Invalidate();
-            }
-
-            if (_tbGridThumbSize != null)
-                _tbGridThumbSize.Visible = showGrid;
+            UpdateModeBarButtonVisuals(showGrid);
 
             if (showGrid)
             {
-                if (_mediaPlayer != null && _mediaPlayer.Visible)
-                {
-                    _mediaPlayer.StopPlayback();
-                    _mediaPlayer.Visible = false;
-                    _mediaControlBar.Visible = false;
-                }
+                StopAllMediaPlayback();
                 if (_docPreviewHost != null && _docPreviewHost.Visible)
                 {
                     _docPreviewHost.UnloadPreview();
@@ -1362,6 +1376,13 @@ namespace LightView
             }
             else
             {
+                if (_inlinePlayingIndex >= 0 && _inlinePlayingIndex == _currentIndex && _photos[_inlinePlayingIndex].IsMedia)
+                {
+                    ExpandInlineMediaToFullView();
+                    return;
+                }
+
+                StopAllMediaPlayback();
                 _thumbGrid.Visible = false;
                 UpdateBreadcrumbText();
                 if (_photos.Count > 0)
@@ -1380,12 +1401,166 @@ namespace LightView
             }
         }
 
+        private void UpdateModeBarButtonVisuals(bool showGrid)
+        {
+            if (_viewModeSubBar != null)
+            {
+                _viewModeSubBar.Visible = !_isFullScreen && (_photos.Count > 0 || !string.IsNullOrEmpty(_currentFolderPathLoaded));
+            }
+            if (_btnModeGrid != null && _btnModeSingle != null)
+            {
+                _btnModeGrid.IsPrimary = showGrid;
+                _btnModeGrid.BaseColor = showGrid ? AppleTheme.AccentBlue : AppleTheme.BgPill;
+                _btnModeGrid.HoverColor = showGrid ? AppleTheme.AccentBlueHover : AppleTheme.BgPillHover;
+                _btnModeGrid.ForeColor = showGrid ? Color.White : AppleTheme.TextPrimary;
+                _btnModeGrid.Invalidate();
+
+                _btnModeSingle.IsPrimary = !showGrid;
+                _btnModeSingle.BaseColor = !showGrid ? AppleTheme.AccentBlue : AppleTheme.BgPill;
+                _btnModeSingle.HoverColor = !showGrid ? AppleTheme.AccentBlueHover : AppleTheme.BgPillHover;
+                _btnModeSingle.ForeColor = !showGrid ? Color.White : AppleTheme.TextPrimary;
+                _btnModeSingle.Invalidate();
+            }
+            if (_tbGridThumbSize != null)
+                _tbGridThumbSize.Visible = showGrid;
+        }
+
+        public void StartInlineGridMedia(int index)
+        {
+            if (index < 0 || index >= _photos.Count || !_photos[index].IsMedia) return;
+            PhotoItem item = _photos[index];
+
+            _lastGridMediaClickTick = Environment.TickCount;
+            _lastGridMediaClickIndex = index;
+
+            if (_inlinePlayingIndex == index)
+            {
+                // Clicking an already active inline audio card toggles Play/Pause without restarting!
+                if (item.IsAudio)
+                {
+                    _mediaPlayer.TogglePlayPause();
+                    UpdateMediaControlBarState();
+                }
+                return;
+            }
+
+            if (CodecAutoInstaller.NeedsAdvancedCodec(item.FilePath) && !CodecAutoInstaller.IsLavFiltersInstalled())
+            {
+                CodecAutoInstaller.EnsureCodecsForFile(this, item.FilePath, false);
+            }
+
+            _inlinePlayingIndex = index;
+            if (_thumbGrid != null) _thumbGrid.PlayingIndex = index;
+
+            _mediaControlBar.Visible = true;
+            _btnSnapToWallpaper.Enabled = item.IsVideo;
+            _mediaPlayer.OpenAndPlay(item);
+
+            if (item.IsVideo)
+            {
+                _mediaPlayer.Dock = DockStyle.None;
+                UpdateInlineGridPlayerLayout();
+                _mediaPlayer.Visible = true;
+                _mediaPlayer.BringToFront();
+            }
+            else
+            {
+                // Keep Thumbnail Grid 100% unobstructed while Audio plays cleanly with bottom Media Bar & pulsing badge!
+                _mediaPlayer.Visible = false;
+            }
+
+            UpdateWindowTitleAndInfo();
+            UpdateBreadcrumbText();
+            UpdateMediaControlBarState();
+        }
+
+        public void ExpandInlineMediaToFullView()
+        {
+            int idx = (_inlinePlayingIndex >= 0 && _inlinePlayingIndex < _photos.Count) ? _inlinePlayingIndex : _currentIndex;
+            if (idx < 0 || idx >= _photos.Count || !_photos[idx].IsMedia)
+            {
+                SetCenterViewMode(false);
+                return;
+            }
+
+            PhotoItem item = _photos[idx];
+            _currentIndex = idx;
+            _inlinePlayingIndex = -1;
+            if (_thumbGrid != null) _thumbGrid.PlayingIndex = -1;
+            _isGridMode = false;
+
+            UpdateModeBarButtonVisuals(false);
+            if (_docPreviewHost != null && _docPreviewHost.Visible)
+            {
+                _docPreviewHost.UnloadPreview();
+                _docPreviewHost.Visible = false;
+            }
+            _thumbGrid.Visible = false;
+            _viewerCanvas.Visible = true;
+            _mediaControlBar.Visible = true;
+            _btnSnapToWallpaper.Enabled = item.IsVideo;
+
+            // Seamless scale-up with ZERO reload or timestamp reset!
+            _mediaPlayer.Dock = DockStyle.Fill;
+            _mediaPlayer.Visible = true;
+            _mediaPlayer.BringToFront();
+
+            UpdateWindowTitleAndInfo();
+            UpdateBreadcrumbText();
+            UpdateMediaControlBarState();
+        }
+
+        public void StopAllMediaPlayback()
+        {
+            _inlinePlayingIndex = -1;
+            if (_thumbGrid != null) _thumbGrid.PlayingIndex = -1;
+            if (_mediaPlayer != null)
+            {
+                _mediaPlayer.StopPlayback();
+                _mediaPlayer.Visible = false;
+                _mediaPlayer.Dock = DockStyle.Fill;
+            }
+            if (_mediaControlBar != null)
+                _mediaControlBar.Visible = false;
+        }
+
+        private void UpdateInlineGridPlayerLayout()
+        {
+            if (!_isGridMode || _inlinePlayingIndex < 0 || _inlinePlayingIndex >= _photos.Count || _mediaPlayer == null || _contentStage == null)
+                return;
+
+            PhotoItem item = _photos[_inlinePlayingIndex];
+            if (!item.IsVideo) return;
+
+            Rectangle cardImgRect;
+            int stageW = _contentStage.ClientSize.Width;
+            int stageH = _contentStage.ClientSize.Height;
+            if (stageW < 80 || stageH < 80) return;
+
+            if (_thumbGrid.TryGetThumbnailImageRect(_inlinePlayingIndex, out cardImgRect) &&
+                cardImgRect.Top >= 0 && cardImgRect.Bottom <= stageH && cardImgRect.Left >= 0 && cardImgRect.Right <= stageW - 20)
+            {
+                _mediaPlayer.Dock = DockStyle.None;
+                _mediaPlayer.Bounds = cardImgRect;
+            }
+            else
+            {
+                // Scrolled off-card -> smoothly tuck into bottom-right Apple Picture-in-Picture corner window!
+                int pipW = Math.Max(180, Math.Min(260, stageW / 3));
+                int pipH = (int)(pipW * 0.62);
+                _mediaPlayer.Dock = DockStyle.None;
+                _mediaPlayer.Bounds = new Rectangle(Math.Max(8, stageW - pipW - 24), Math.Max(8, stageH - pipH - 12), pipW, pipH);
+            }
+        }
+
         private void UpdateBreadcrumbText()
         {
             if (_lblCurrentPathBreadcrumb == null) return;
             string dirLabel = string.IsNullOrEmpty(_currentFolderPathLoaded) ? "目前清單" : _currentFolderPathLoaded;
-            if (_isGridMode)
-                _lblCurrentPathBreadcrumb.Text = string.Format("📂 {0}   ·   共 {1} 個項目（雙擊縮圖放大 / 拖曳右側滑桿調大小）", dirLabel, _photos.Count);
+            if (_isGridMode && _inlinePlayingIndex >= 0 && _inlinePlayingIndex < _photos.Count)
+                _lblCurrentPathBreadcrumb.Text = string.Format("▶ 正在縮圖內播放：{0}   ·   雙擊可放大檢視  |  點擊「⏹」停止", _photos[_inlinePlayingIndex].FileName);
+            else if (_isGridMode)
+                _lblCurrentPathBreadcrumb.Text = string.Format("📂 {0}   ·   共 {1} 個項目（點音樂/影片直接播 · 雙擊縮圖放大）", dirLabel, _photos.Count);
             else if (_currentIndex >= 0 && _currentIndex < _photos.Count)
                 _lblCurrentPathBreadcrumb.Text = string.Format("🖼️ {0}   ({1} / {2})   ·   按 Esc 或點「⊞ 縮圖牆」返回瀏覽", _photos[_currentIndex].FileName, _currentIndex + 1, _photos.Count);
             else
@@ -1414,7 +1589,7 @@ namespace LightView
                 Text = "暫停",
                 IconType = AppleIconType.Pause,
                 Location = new Point(12, 10),
-                Size = new Size(76, 34),
+                Size = new Size(72, 34),
                 BaseColor = AppleTheme.AccentBlue,
                 HoverColor = AppleTheme.AccentBlueHover,
                 IsPrimary = true,
@@ -1426,36 +1601,50 @@ namespace LightView
                 UpdateMediaControlBarState();
             };
 
+            _btnMediaStop = new AppleButton
+            {
+                Text = "⏹",
+                Location = new Point(88, 10),
+                Size = new Size(36, 34),
+                Font = new Font("Segoe UI Emoji", 9.0f, FontStyle.Bold)
+            };
+            _btnMediaStop.Click += (s, e) =>
+            {
+                StopAllMediaPlayback();
+                UpdateBreadcrumbText();
+            };
+            new ToolTip().SetToolTip(_btnMediaStop, "停止播放音樂 / 影片並關閉預覽");
+
             AppleButton btnBack5 = new AppleButton
             {
                 Text = "-5秒",
-                Location = new Point(94, 10),
-                Size = new Size(52, 34)
+                Location = new Point(128, 10),
+                Size = new Size(48, 34)
             };
             btnBack5.Click += (s, e) => _mediaPlayer.SeekRelativeSeconds(-5.0);
 
             AppleButton btnFwd5 = new AppleButton
             {
                 Text = "+5秒",
-                Location = new Point(150, 10),
-                Size = new Size(52, 34)
+                Location = new Point(180, 10),
+                Size = new Size(48, 34)
             };
             btnFwd5.Click += (s, e) => _mediaPlayer.SeekRelativeSeconds(5.0);
 
             _lblMediaTime = new Label
             {
                 Text = "00:00 / 00:00",
-                Location = new Point(208, 17),
-                Size = new Size(106, 22),
+                Location = new Point(232, 17),
+                Size = new Size(100, 22),
                 ForeColor = AppleTheme.TextPrimary,
-                Font = new Font("Segoe UI", 9.0f, FontStyle.Bold),
+                Font = new Font("Segoe UI", 8.75f, FontStyle.Bold),
                 TextAlign = ContentAlignment.MiddleCenter
             };
 
             _tbMediaSeek = new AppleSlider
             {
-                Location = new Point(318, 14),
-                Size = new Size(220, 26),
+                Location = new Point(336, 14),
+                Size = new Size(180, 26),
                 Minimum = 0,
                 Maximum = 1000,
                 Value = 0
@@ -1581,6 +1770,7 @@ namespace LightView
             rightMediaGroup.Controls.Add(_btnSnapToWallpaper);
 
             _mediaControlBar.Controls.Add(_btnMediaPlayPause);
+            _mediaControlBar.Controls.Add(_btnMediaStop);
             _mediaControlBar.Controls.Add(btnBack5);
             _mediaControlBar.Controls.Add(btnFwd5);
             _mediaControlBar.Controls.Add(_lblMediaTime);
@@ -1588,8 +1778,8 @@ namespace LightView
             _mediaControlBar.Controls.Add(rightMediaGroup);
             _mediaControlBar.Resize += (s, e) =>
             {
-                int avail = _mediaControlBar.ClientSize.Width - rightMediaGroup.Width - 328;
-                _tbMediaSeek.Width = Math.Max(80, avail);
+                int avail = _mediaControlBar.ClientSize.Width - rightMediaGroup.Width - 346;
+                _tbMediaSeek.Width = Math.Max(70, avail);
             };
 
             _mediaPlayer = new NativeMediaPlayerHost
@@ -1598,9 +1788,47 @@ namespace LightView
                 Visible = false
             };
             _mediaPlayer.PlaybackProgressChanged += (s, e) => UpdateMediaControlBarState();
+            _mediaPlayer.MediaSingleClicked += (s, e) =>
+            {
+                if (_isGridMode && _inlinePlayingIndex >= 0)
+                {
+                    // Rapid 2nd click after grid card click1 (< DoubleClickTime) enlarges seamlessly to full view!
+                    long dt = Math.Abs((long)Environment.TickCount - _lastGridMediaClickTick);
+                    if (_lastGridMediaClickIndex == _inlinePlayingIndex && dt <= SystemInformation.DoubleClickTime + 120)
+                    {
+                        ExpandInlineMediaToFullView();
+                        return;
+                    }
+                }
+                _mediaPlayer.TogglePlayPause();
+                UpdateMediaControlBarState();
+            };
+            _mediaPlayer.MediaDoubleClicked += (s, e) =>
+            {
+                if (_isGridMode)
+                    ExpandInlineMediaToFullView();
+                else
+                    ToggleFullScreen();
+            };
             _mediaPlayer.MediaEnded += (s, e) =>
             {
-                if (_photos.Count > 1)
+                if (_isGridMode && _photos.Count > 1 && _inlinePlayingIndex >= 0)
+                {
+                    // Auto-advance to the next Audio/Video item right inside the Thumbnail Grid!
+                    for (int offset = 1; offset <= _photos.Count; offset++)
+                    {
+                        int candidate = (_inlinePlayingIndex + offset) % _photos.Count;
+                        if (_photos[candidate].IsMedia)
+                        {
+                            StartInlineGridMedia(candidate);
+                            _currentIndex = candidate;
+                            if (_thumbGrid != null) _thumbGrid.CurrentIndex = candidate;
+                            return;
+                        }
+                    }
+                    UpdateMediaControlBarState();
+                }
+                else if (!_isGridMode && _photos.Count > 1)
                     NavigatePhoto(1);
                 else
                     UpdateMediaControlBarState();
@@ -1619,11 +1847,6 @@ namespace LightView
                 }
                 ShowToast("⚠️ 內建解碼器提示：" + err);
             };
-
-            _viewerCanvas.Controls.Add(_mediaPlayer);
-            _viewerCanvas.Controls.Add(_mediaControlBar);
-            _mediaControlBar.SendToBack();
-            _mediaPlayer.BringToFront();
         }
 
         private void UpdateMediaControlBarState()
@@ -1961,7 +2184,9 @@ namespace LightView
                 if (_currentAdjustedBitmap != null) { _currentAdjustedBitmap.Dispose(); _currentAdjustedBitmap = null; }
 
                 _mediaControlBar.Visible = true;
+                _mediaPlayer.Dock = DockStyle.Fill;
                 _mediaPlayer.Visible = true;
+                _mediaPlayer.BringToFront();
                 _btnSnapToWallpaper.Enabled = item.IsVideo;
                 _mediaPlayer.OpenAndPlay(item);
 
@@ -2606,7 +2831,7 @@ namespace LightView
             if (_currentIndex < 0 || _currentIndex >= _photos.Count) return;
 
             PhotoItem cur = _photos[_currentIndex];
-            if (cur.IsVideo && _mediaPlayer != null && _mediaPlayer.Visible)
+            if (cur.IsVideo && _mediaPlayer != null && (_mediaPlayer.Visible || (_isGridMode && _inlinePlayingIndex == _currentIndex)))
             {
                 cur.Adjustment.Rotation = (cur.Adjustment.Rotation + degrees + 360) % 360;
                 int newAngle = _mediaPlayer.RotateVideoBy(degrees);
@@ -2904,11 +3129,13 @@ namespace LightView
             _leftSidebar.BackColor = AppleTheme.BgSidebar;
             if (_folderBrowser != null) _folderBrowser.ApplyTheme();
             if (_centerHost != null) _centerHost.BackColor = AppleTheme.BgCanvas;
+            if (_contentStage != null) _contentStage.BackColor = AppleTheme.BgCanvas;
+            if (_mediaControlBar != null) _mediaControlBar.BackColor = AppleTheme.BgHeader;
             if (_viewModeSubBar != null) _viewModeSubBar.BackColor = AppleTheme.BgHeader;
             if (_lblCurrentPathBreadcrumb != null) _lblCurrentPathBreadcrumb.ForeColor = AppleTheme.TextPrimary;
             if (_thumbGrid != null) _thumbGrid.BackColor = AppleTheme.BgCanvas;
             if (_docPreviewHost != null) _docPreviewHost.ApplyTheme();
-            SetCenterViewMode(_isGridMode);
+            UpdateModeBarButtonVisuals(_isGridMode);
             _rightPanel.BackColor = AppleTheme.BgHeader;
             _viewerCanvas.BackColor = AppleTheme.BgCanvas;
 
@@ -3368,7 +3595,7 @@ namespace LightView
                 }
             }
 
-            bool isMedia = (!_isGridMode && _currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsMedia);
+            bool isMedia = (_currentIndex >= 0 && _currentIndex < _photos.Count && _photos[_currentIndex].IsMedia && (!_isGridMode || _inlinePlayingIndex == _currentIndex));
 
             if (keyData == (Keys.Shift | Keys.Left) && isMedia)
             {

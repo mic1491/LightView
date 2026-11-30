@@ -36,6 +36,8 @@ namespace LightView
         public event EventHandler PlaybackProgressChanged;
         public event EventHandler MediaEnded;
         public event EventHandler<string> MediaFailed;
+        public event EventHandler MediaSingleClicked;
+        public event EventHandler MediaDoubleClicked;
 
         public bool IsPlaying { get { return _isPlaying; } }
         public bool IsMuted { get { return _isMuted; } }
@@ -106,6 +108,17 @@ namespace LightView
                 Background = new System.Windows.Media.SolidColorBrush(System.Windows.Media.Color.FromRgb(18, 18, 22))
             };
             rootGrid.Children.Add(_videoViewbox);
+            rootGrid.PreviewMouseLeftButtonDown += (s, e) =>
+            {
+                if (e.ClickCount >= 2)
+                {
+                    if (MediaDoubleClicked != null) MediaDoubleClicked(this, EventArgs.Empty);
+                }
+                else
+                {
+                    if (MediaSingleClicked != null) MediaSingleClicked(this, EventArgs.Empty);
+                }
+            };
 
             _mediaElement.MediaOpened += (s, e) =>
             {
@@ -148,6 +161,11 @@ namespace LightView
             _audioOverlayPanel.MouseClick += (s, e) =>
             {
                 if (e.Button == MouseButtons.Left) TogglePlayPause();
+            };
+            _audioOverlayPanel.MouseDoubleClick += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left && MediaDoubleClicked != null)
+                    MediaDoubleClicked(this, EventArgs.Empty);
             };
 
             this.Controls.Add(_audioOverlayPanel);

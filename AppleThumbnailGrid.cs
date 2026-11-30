@@ -13,6 +13,7 @@ namespace LightView
     {
         private List<PhotoItem> _items = new List<PhotoItem>();
         private int _currentIndex = -1;
+        private int _playingIndex = -1;
         private int _anchorIndex = -1;
         private int _hoveredIndex = -1;
         private int _thumbSize = 156;
@@ -46,6 +47,45 @@ namespace LightView
                 RecalcLayout();
                 Invalidate();
             }
+        }
+
+        public int PlayingIndex
+        {
+            get { return _playingIndex; }
+            set
+            {
+                if (_playingIndex != value)
+                {
+                    _playingIndex = value;
+                    Invalidate();
+                }
+            }
+        }
+
+        public bool TryGetThumbnailImageRect(int index, out Rectangle rect)
+        {
+            rect = Rectangle.Empty;
+            if (index < 0 || index >= _items.Count) return false;
+
+            int cellW = GetCellWidth();
+            int cellH = GetCellHeight();
+            int stepX = cellW + _cellPad;
+            int stepY = cellH + _cellPad;
+
+            int contentW = _cols * cellW + (_cols - 1) * _cellPad;
+            int availW = this.ClientSize.Width - (_vScroll.Visible ? _vScroll.Width : 0);
+            int startX = Math.Max(_cellPad, (availW - contentW) / 2);
+
+            int row = index / _cols;
+            int col = index % _cols;
+            int scrollY = _vScroll.Visible ? _vScroll.Value : 0;
+
+            int cx = startX + col * stepX;
+            int cy = _cellPad + row * stepY - scrollY;
+            rect = new Rectangle(cx + 9, cy + 8, _thumbSize, _thumbSize);
+
+            // Check whether the thumbnail image box is meaningfully visible within the viewport
+            return rect.Bottom > 12 && rect.Top < this.ClientSize.Height - 12;
         }
 
         public int CurrentIndex
@@ -329,6 +369,7 @@ namespace LightView
                     RectangleF cardRect = new RectangleF(cx, cy, cellW, cellH);
 
                     bool isCur = (idx == _currentIndex);
+                    bool isPlaying = (idx == _playingIndex);
                     bool isSel = item.Selected;
                     bool isHov = (idx == _hoveredIndex);
 
@@ -338,9 +379,11 @@ namespace LightView
                         g.FillPath(shB, shPath);
 
                     // Card body
+                    Color borderCol = isPlaying ? Color.FromArgb(225, 29, 72) : ((isSel || isCur) ? AppleTheme.AccentBlue : AppleTheme.BorderSubtle);
+                    float borderW = (isPlaying || isSel || isCur) ? 2.2f : 1.0f;
                     using (GraphicsPath cp = AppleTheme.CreateRoundedRect(cardRect, 12f))
                     using (SolidBrush cb = new SolidBrush(isSel ? cardBgSel : (isHov ? cardBgHover : cardBgNormal)))
-                    using (Pen bp = new Pen((isSel || isCur) ? AppleTheme.AccentBlue : AppleTheme.BorderSubtle, (isSel || isCur) ? 2.0f : 1.0f))
+                    using (Pen bp = new Pen(borderCol, borderW))
                     {
                         g.FillPath(cb, cp);
                         g.DrawPath(bp, cp);
@@ -363,6 +406,20 @@ namespace LightView
                         using (GraphicsPath ph = AppleTheme.CreateRoundedRect(imgBox, 8f))
                         using (SolidBrush pb = new SolidBrush(AppleTheme.BgPill))
                             g.FillPath(pb, ph);
+                    }
+
+                    // Active playing badge for Audio / Video right inside the thumbnail grid!
+                    if (isPlaying)
+                    {
+                        RectangleF playBadge = new RectangleF(imgBox.X + 6, imgBox.Y + 6, 72, 20);
+                        using (GraphicsPath pgp = AppleTheme.CreateRoundedRect(playBadge, 10f))
+                        using (SolidBrush pbg = new SolidBrush(Color.FromArgb(230, 225, 29, 72)))
+                        using (Font pf = new Font("Microsoft JhengHei UI", 7.25f, FontStyle.Bold))
+                        using (StringFormat psf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+                        {
+                            g.FillPath(pbg, pgp);
+                            g.DrawString(item.IsAudio ? "🔊 播放中" : "▶ 播放中", pf, Brushes.White, playBadge, psf);
+                        }
                     }
 
                     // Selection badge checkmark (when multi-selected)
