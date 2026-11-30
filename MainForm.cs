@@ -653,7 +653,7 @@ namespace LightView
 
                 Label lblName = new Label
                 {
-                    Text = "LightView 明暗看圖 & 全能影音工作室",
+                    Text = "LightView 全能影音工作室",
                     Font = new Font("Microsoft JhengHei UI", 12.5f, FontStyle.Bold),
                     ForeColor = AppleTheme.TextPrimary,
                     TextAlign = ContentAlignment.MiddleCenter,
@@ -2080,7 +2080,7 @@ namespace LightView
             if (_currentRawBitmap != null) { _currentRawBitmap.Dispose(); _currentRawBitmap = null; }
             if (_displayRawBitmap != null) { _displayRawBitmap.Dispose(); _displayRawBitmap = null; }
             if (_currentAdjustedBitmap != null) { _currentAdjustedBitmap.Dispose(); _currentAdjustedBitmap = null; }
-            this.Text = "LightView 明暗看圖";
+            this.Text = "LightView " + AppVersion + "  —  開發及設計者：" + AppAuthor;
             _lblPhotoInfo.Text = "尚未載入圖片";
             _viewerCanvas.Invalidate();
         }
