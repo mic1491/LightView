@@ -1,0 +1,223 @@
+import SwiftUI
+import AppKit
+
+struct ThumbnailGridView: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.palette) var palette
+
+    private var columns: [GridItem] {
+        [GridItem(.adaptive(minimum: state.thumbnailSize, maximum: state.thumbnailSize + 36), spacing: 14)]
+    }
+
+    var body: some View {
+        ZStack {
+            palette.bgCanvas.ignoresSafeArea()
+
+            if state.isLoadingFolder {
+                VStack(spacing: 12) {
+                    ProgressView()
+                    Text("正在掃描檔案…")
+                        .font(.subheadline)
+                        .foregroundColor(palette.textSecondary)
+                }
+            } else if state.filteredItems.isEmpty {
+                VStack(spacing: 14) {
+                    Image(systemName: "photo.on.rectangle.angled")
+                        .font(.system(size: 48))
+                        .foregroundColor(palette.textSecondary.opacity(0.6))
+                    Text("此資料夾沒有符合的檔案")
+                        .font(.headline)
+                        .foregroundColor(palette.textPrimary)
+                    Text("支援照片、HEIC/WebP/RAW、影片、音樂、PDF 與 Office 文件")
+                        .font(.caption)
+                        .foregroundColor(palette.textSecondary)
+                    Button("開啟其他資料夾…") {
+                        state.chooseFolderPanel()
+                    }
+                    .buttonStyle(.borderedProminent)
+                }
+                .padding()
+            } else {
+                ScrollView {
+                    LazyVGrid(columns: columns, spacing: 14) {
+                        ForEach(state.filteredItems) { item in
+                            ThumbnailCardView(
+                                item: item,
+                                cardSize: state.thumbnailSize,
+                                isSelected: state.selectedIDs.contains(item.url),
+                                isMiniPlaying: state.miniPlayerItem?.url == item.url && state.miniPlayerIsPlaying
+                            )
+                            .onTapGesture(count: 2) {
+                                state.openItem(item)
+                            }
+                            .onTapGesture(count: 1) {
+                                let mods = NSApp.currentEvent?.modifierFlags ?? []
+                                state.handleClick(on: item, modifiers: mods)
+                            }
+                            .contextMenu {
+                                Button("開啟檢視") { state.openItem(item) }
+                                if item.isMedia {
+                                    Button("直接播放 / 暫停") { state.startMiniPlayer(for: item) }
+                                }
+                                Divider()
+                                if item.isImage {
+                                    Button("萬用轉檔中心…") {
+                                        state.selectedIDs.insert(item.url)
+                                        state.activeSheet = .converter
+                                    }
+                                    Button("智慧桌布工作室…") {
+                                        state.activeItem = item
+                                        state.activeSheet = .wallpaper
+                                    }
+                                    Button("標註 / 馬賽克 / 裁切…") {
+                                        state.activeItem = item
+                                        state.activeSheet = .annotate
+                                    }
+                                }
+                                Button("列印…") {
+                                    state.activeItem = item
+                                    state.activeSheet = .printStudio
+                                }
+                                Divider()
+                                Button("複製檔案") {
+                                    state.selectedIDs = [item.url]
+                                    state.copySelectedFiles()
+                                }
+                                Button("在 Finder 中顯示") {
+                                    state.revealInFinder([item.url])
+                                }
+                                Button("以系統預設程式開啟") {
+                                    state.openWithDefaultApp(item.url)
+                                }
+                                Divider()
+                                Button("移至垃圾桶", role: .destructive) {
+                                    state.selectedIDs = [item.url]
+                                    state.trashSelectedFiles()
+                                }
+                            }
+                        }
+                    }
+                    .padding(16)
+                }
+            }
+        }
+    }
+}
+
+private struct ThumbnailCardView: View {
+    @EnvironmentObject var state: AppState
+    @Environment(\.palette) var palette
+    let item: MediaItem
+    let cardSize: Double
+    let isSelected: Bool
+    let isMiniPlaying: Bool
+
+    @State private var thumbnail: NSImage?
+    @State private var isHovered: Bool = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ZStack {
+                RoundedRectangle(cornerRadius: 10)
+                    .fill(palette.bgPill)
+
+                if let img = thumbnail {
+                    Image(nsImage: img)
+                        .resizable()
+                        .aspectRatio(contentMode: item.isDocument ? .fit : .fill)
+                        .frame(width: cardSize - 16, height: cardSize - 38)
+                        .clipped()
+                        .cornerRadius(8)
+                } else {
+                    VStack(spacing: 6) {
+                        Image(systemName: item.kind.symbol)
+                            .font(.system(size: 30))
+                            .foregroundColor(item.kind.badgeColor.opacity(0.85))
+                        Text(item.fileExtension.uppercased())
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(palette.textSecondary)
+                    }
+                }
+
+                // Top-left format pill for non-JPEG or docs/media
+                VStack {
+                    HStack {
+                        if item.isDocument || item.isMedia || ["heic", "webp", "avif", "raw", "dng", "cr2", "arw", "nef"].contains(item.fileExtension) {
+                            Text(item.fileExtension.uppercased())
+                                .font(.system(size: 9, weight: .bold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(item.kind.badgeColor.opacity(0.9))
+                                .cornerRadius(4)
+                        }
+                        Spacer()
+                        if isSelected {
+                            Image(systemName: "checkmark.circle.fill")
+                                .font(.system(size: 16))
+                                .foregroundColor(ApplePalette.accentBlue)
+                                .background(Circle().fill(Color.white).padding(2))
+                        }
+                    }
+                    Spacer()
+                    if let dur = item.formattedDuration {
+                        HStack {
+                            Spacer()
+                            Text(dur)
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(Color.black.opacity(0.7))
+                                .cornerRadius(4)
+                        }
+                    }
+                }
+                .padding(6)
+
+                if item.isMedia && (isHovered || isMiniPlaying) {
+                    Image(systemName: isMiniPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.system(size: 36))
+                        .foregroundColor(.white)
+                        .shadow(color: .black.opacity(0.45), radius: 6)
+                }
+            }
+            .frame(width: cardSize - 16, height: cardSize - 38)
+
+            HStack(spacing: 4) {
+                Text(item.fileName)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundColor(palette.textPrimary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+                Spacer()
+                Text(item.formattedSize)
+                    .font(.system(size: 9))
+                    .foregroundColor(palette.textSecondary)
+            }
+            .padding(.horizontal, 2)
+        }
+        .padding(8)
+        .frame(width: cardSize)
+        .background(palette.bgCard)
+        .cornerRadius(14)
+        .overlay(
+            RoundedRectangle(cornerRadius: 14)
+                .stroke(isSelected ? ApplePalette.accentBlue : (isHovered ? palette.borderSubtle.opacity(1.5) : palette.borderSubtle), lineWidth: isSelected ? 2.5 : 1)
+        )
+        .shadow(color: Color.black.opacity(palette.isDark ? 0.25 : 0.05), radius: isHovered ? 8 : 3, y: 2)
+        .onHover { isHovered = $0 }
+        .task(id: item.url) {
+            if let cached = ThumbnailService.shared.cachedThumbnail(for: item.url, size: 360) {
+                thumbnail = cached
+            } else {
+                thumbnail = await ThumbnailService.shared.loadThumbnail(for: item, maxPixelSize: 360)
+            }
+            if item.isMedia && item.durationSeconds == nil {
+                if let dur = await ThumbnailService.shared.loadDuration(for: item.url) {
+                    state.updateDuration(for: item.url, seconds: dur)
+                }
+            }
+        }
+    }
+}
