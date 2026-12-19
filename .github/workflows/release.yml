@@ -10,29 +10,89 @@ permissions:
   contents: write
 
 jobs:
-  release:
-    runs-on: ubuntu-latest
+  build-windows:
+    runs-on: windows-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Create GitHub Release with Downloadable EXE Assets
+      - name: Build Windows LightView.exe (AnyCPU - x86 / x64 / ARM64)
+        shell: cmd
+        run: |
+          call build.bat
+          copy /Y LightView.exe "LightView_Apple清新版.exe"
+
+      - name: Upload Windows artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-release
+          path: |
+            LightView.exe
+            LightView_Apple清新版.exe
+
+  build-macos:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build macOS LightView (DMG & ZIP for x86_64, arm64, Universal)
+        run: |
+          chmod +x macOS/build_mac.sh
+          ./macOS/build_mac.sh -O
+
+      - name: Upload macOS artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-release
+          path: |
+            macOS/dist/LightView-macOS-Universal.dmg
+            macOS/dist/LightView-macOS-arm64.dmg
+            macOS/dist/LightView-macOS-x86_64.dmg
+            macOS/dist/LightView-macOS-Universal.zip
+            macOS/dist/LightView-macOS-arm64.zip
+            macOS/dist/LightView-macOS-x86_64.zip
+
+  release:
+    needs: [build-windows, build-macos]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: windows-release
+          path: release-assets
+
+      - name: Download macOS artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: macos-release
+          path: release-assets
+
+      - name: Create GitHub Release with Windows & macOS Assets
         uses: softprops/action-gh-release@v2
         with:
-          name: "🌸 LightView 全能影音工作室 v3.6.0 (${{ github.ref_name }}) · Designed by Matt"
+          name: "🌸 LightView v3.6.0 (${{ github.ref_name }}) · Windows & macOS 雙系統版"
           body: |
-            > **版本號**：`${{ github.ref_name }}` ｜ **開發及設計者**：**Matt**
+            > **版本號**：`${{ github.ref_name }}` ｜ **設計與開發**：**Matt**
+            > 一個視窗搞定「看圖、播片、看文件、轉檔、打碼、截圖、做桌布與列印」—— 不必再同時開五六個軟體！
 
-            ## 📥 直接下載執行檔 (Windows 10 / 11 免安裝單一執行檔)
-            點擊下方 **Assets** 裡的 **`LightView_Apple清新版.exe`** 或 **`LightView.exe`** 即可直接下載使用！
+            ---
 
-            ### ✨ v3.6.0 全新「文件列印與多頁預覽工作室 (`DocumentPrintDialog`)」
-            * 🖨️ **PDF / Word / Excel / PowerPoint 專屬列印與逐頁預覽**：選取或打開文件後按 **`Ctrl+P`**、點擊工具列「**列印**」或閱讀器頂部的「**🖨️ 列印此文件**」，即自動開啟文件專屬列印工作室！
-            * 📖 **即時逐頁預覽 (`◀ 上一頁 / 下一頁 ▶`)**：
-              * **PDF**：透過 Windows 原生 `Windows.Data.Pdf` 高畫質渲染每一頁預覽與列印，支援自訂頁碼範圍（例如 `1, 3-5`）、直/橫式與份數。
-              * **Word / Excel / PowerPoint**：同時提供 **「依預覽畫面直接分頁列印（免開 Office）」** 與 **「呼叫原生 Office / Acrobat 原版格式列印（完整保留原始表格與字型）」** 兩種模式任選！
-            * 🎬 **保留全部旗艦體驗**：縮圖牆內直接播放音樂與影片＋雙擊無縫放大 (`v3.5.2`)、PDF/Office 真實內容縮圖 (`v3.5.1`)、一鍵萬用轉檔 (`Ctrl+H`)、純淨輪播 (`Shift+F5`)、H.264 MP4/GIF 後製與防廣告長截圖。
+            ## 📥 立即下載（免費、無廣告、零訂閱）
+
+            ### 🍎 Mac 使用者（macOS 13 以上）
+            直接下載 **`.dmg` 安裝檔**，打開後把 `LightView` 拖進 `Applications` 即可：
+            * ⭐ **`LightView-macOS-Universal.dmg`**（推薦！不確定晶片選這支，M 系列與 Intel 都適用）
+            * **`LightView-macOS-arm64.dmg`**（Apple Silicon M1 / M2 / M3 / M4）
+            * **`LightView-macOS-x86_64.dmg`**（Intel Mac）
+            * *(另附免安裝 `.zip` 版本於下方 Assets)*
+
+            > 💡 **Mac 首次開啟小提醒**：若系統跳出「無法驗證開發者」，請對 `LightView.app` 按右鍵 →「**打開**」即可（或於終端機執行 `xattr -cr LightView.app`）。
+
+            ### 🪟 Windows 使用者（Windows 10 / 11）
+            免安裝綠色單檔，點兩下直接開（通用版本，Intel / AMD / ARM 皆可執行）：
+            * ⭐ **`LightView_Apple清新版.exe`** 或 **`LightView.exe`**
           files: |
-            LightView_Apple清新版.exe
-            LightView.exe
+            release-assets/*
           make_latest: true
