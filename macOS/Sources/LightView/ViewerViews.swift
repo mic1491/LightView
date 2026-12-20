@@ -108,16 +108,22 @@ struct ImageViewerView: View {
                                     lastOffset = offset
                                 }
                         )
-                        .onTapGesture(count: 2) {
-                            withAnimation(.easeInOut(duration: 0.2)) {
-                                if zoom > 1.1 {
-                                    zoom = 1.0; lastZoom = 1.0
-                                    offset = .zero; lastOffset = .zero
-                                } else {
-                                    zoom = 2.2; lastZoom = 2.2
+                        .gesture(
+                            SpatialTapGesture()
+                                .onEnded { value in
+                                    // Zoomed in: click resets zoom. Otherwise click navigates.
+                                    if zoom > 1.1 {
+                                        withAnimation(.easeInOut(duration: 0.2)) {
+                                            zoom = 1.0; lastZoom = 1.0
+                                            offset = .zero; lastOffset = .zero
+                                        }
+                                    } else if value.location.x < geo.size.width * 0.3 {
+                                        state.navigate(delta: -1)
+                                    } else {
+                                        state.navigate(delta: 1)
+                                    }
                                 }
-                            }
-                        }
+                        )
                 } else {
                     ProgressView("載入原圖中…")
                 }
