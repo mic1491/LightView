@@ -60,7 +60,14 @@ struct ThumbnailGridView: View {
                                 if item.isMedia {
                                     Button("直接播放 / 暫停") { state.startMiniPlayer(for: item) }
                                 }
-                                if item.isSlideDocument {
+                                if item.isPresentation {
+                                    if let appName = state.installedPresentationAppName {
+                                        Button(appName == "Microsoft PowerPoint" ? "用 PowerPoint 播放簡報" : "用 Keynote 播放簡報") {
+                                            state.playPresentationInNativeApp(item.url)
+                                        }
+                                    }
+                                    Button("全螢幕原版預覽…") { state.startPresentation(for: item) }
+                                } else if item.isPDF {
                                     Button("播放簡報…") { state.startPresentation(for: item) }
                                 }
                                 Divider()
@@ -343,8 +350,8 @@ private struct ThumbnailCardView: View {
             return
         }
 
-        // 3. PDF / PPTX hover auto-flip slide preview
-        if item.isPDF || item.fileExtension == "pptx" {
+        // 3. PDF hover auto-flip preview (100% real PDFKit page rendering; PPTX keeps its real QuickLook cover)
+        if item.isPDF {
             hoverTask = Task { @MainActor in
                 try? await Task.sleep(nanoseconds: 250_000_000)
                 guard !Task.isCancelled, isHovered else { return }

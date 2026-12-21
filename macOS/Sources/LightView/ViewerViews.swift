@@ -426,7 +426,23 @@ struct DocumentViewerView: View {
                     .font(.subheadline.bold())
                     .lineLimit(1)
                 Spacer()
-                if item.isSlideDocument {
+                if item.isPresentation {
+                    if let appName = state.installedPresentationAppName {
+                        Button {
+                            state.playPresentationInNativeApp(item.url)
+                        } label: {
+                            Label(appName == "Microsoft PowerPoint" ? "用 PowerPoint 播放" : "用 Keynote 播放", systemImage: "play.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .controlSize(.small)
+                    }
+                    Button {
+                        state.startPresentation(for: item)
+                    } label: {
+                        Label("全螢幕預覽", systemImage: "arrow.up.left.and.arrow.down.right")
+                    }
+                    .controlSize(.small)
+                } else if item.isPDF {
                     Button {
                         state.startPresentation(for: item)
                     } label: {

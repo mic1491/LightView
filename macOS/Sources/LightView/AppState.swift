@@ -410,6 +410,79 @@ final class AppState: ObservableObject {
         presentationItem = item
     }
 
+    var installedPresentationAppName: String? {
+        if FileManager.default.fileExists(atPath: "/Applications/Microsoft PowerPoint.app") {
+            return "Microsoft PowerPoint"
+        }
+        if FileManager.default.fileExists(atPath: "/Applications/Keynote.app") {
+            return "Keynote"
+        }
+        return nil
+    }
+
+    func playPresentationInNativeApp(_ url: URL) {
+        let escapedPath = url.path
+            .replacingOccurrences(of: "\\", with: "\\\\")
+            .replacingOccurrences(of: "\"", with: "\\\"")
+
+        if FileManager.default.fileExists(atPath: "/Applications/Microsoft PowerPoint.app") {
+            let script = """
+            tell application "Microsoft PowerPoint"
+                activate
+                open POSIX file "\(escapedPath)"
+                delay 0.6
+                try
+                    run slide show (slide show settings of active presentation)
+                end try
+            end tell
+            """
+            runAppleScriptOrFallback(script, fallbackURL: url)
+            setStatus("已呼叫 Microsoft PowerPoint 播放簡報")
+            return
+        }
+
+        if FileManager.default.fileExists(atPath: "/Applications/Keynote.app") {
+            let script = """
+            tell application "Keynote"
+                activate
+                set doc to open POSIX file "\(escapedPath)"
+                delay 0.5
+                try
+                    start doc
+                end try
+            end tell
+            """
+            runAppleScriptOrFallback(script, fallbackURL: url)
+            setStatus("已呼叫 Keynote 播放簡報")
+            return
+        }
+
+        NSWorkspace.shared.open(url)
+    }
+
+    private func runAppleScriptOrFallback(_ source: String, fallbackURL: URL) {
+        DispatchQueue.global(qos: .userInitiated).async {
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
+            p.arguments = ["-e", source]
+            p.standardOutput = FileHandle.nullDevice
+            p.standardError = FileHandle.nullDevice
+            do {
+                try p.run()
+                p.waitUntilExit()
+                if p.terminationStatus != 0 {
+                    DispatchQueue.main.async {
+                        NSWorkspace.shared.open(fallbackURL)
+                    }
+                }
+            } catch {
+                DispatchQueue.main.async {
+                    NSWorkspace.shared.open(fallbackURL)
+                }
+            }
+        }
+    }
+
     func updateDuration(for url: URL, seconds: Double) {
         if let idx = allItems.firstIndex(where: { $0.url == url }) {
             allItems[idx].durationSeconds = seconds
