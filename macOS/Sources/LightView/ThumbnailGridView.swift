@@ -115,6 +115,8 @@ private struct ThumbnailCardView: View {
 
     @State private var thumbnail: NSImage?
     @State private var isHovered: Bool = false
+    @State private var hoverPlayer: AVPlayer?
+    @State private var hoverTask: Task<Void, Never>?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -124,6 +126,12 @@ private struct ThumbnailCardView: View {
 
                 if item.isVideo, state.miniPlayerItem?.url == item.url, let miniPlayer = state.miniPlayer {
                     InlineVideoPlayerView(player: miniPlayer)
+                        .frame(width: cardSize - 16, height: cardSize - 38)
+                        .clipped()
+                        .cornerRadius(8)
+                        .allowsHitTesting(false)
+                } else if item.isVideo, let hp = hoverPlayer {
+                    InlineVideoPlayerView(player: hp)
                         .frame(width: cardSize - 16, height: cardSize - 38)
                         .clipped()
                         .cornerRadius(8)
@@ -167,22 +175,36 @@ private struct ThumbnailCardView: View {
                         }
                     }
                     Spacer()
-                    if let dur = item.formattedDuration {
+                    if hoverPlayer != nil || item.formattedDuration != nil {
                         HStack {
-                            Spacer()
-                            Text(dur)
-                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            if hoverPlayer != nil {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "speaker.slash.fill")
+                                    Text("預覽")
+                                }
+                                .font(.system(size: 9, weight: .semibold))
                                 .foregroundColor(.white)
                                 .padding(.horizontal, 5)
                                 .padding(.vertical, 2)
-                                .background(Color.black.opacity(0.7))
+                                .background(Color.black.opacity(0.65))
                                 .cornerRadius(4)
+                            }
+                            Spacer()
+                            if let dur = item.formattedDuration {
+                                Text(dur)
+                                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(Color.black.opacity(0.7))
+                                    .cornerRadius(4)
+                            }
                         }
                     }
                 }
                 .padding(6)
 
-                if item.isMedia && (isHovered || (isMiniPlaying && item.isAudio)) {
+                if item.isMedia && hoverPlayer == nil && (isHovered || (isMiniPlaying && item.isAudio)) {
                     Image(systemName: isMiniPlaying ? "pause.circle.fill" : "play.circle.fill")
                         .font(.system(size: 36))
                         .foregroundColor(.white)
@@ -213,7 +235,18 @@ private struct ThumbnailCardView: View {
                 .stroke(isSelected ? ApplePalette.accentBlue : (isHovered ? palette.borderSubtle.opacity(1.5) : palette.borderSubtle), lineWidth: isSelected ? 2.5 : 1)
         )
         .shadow(color: Color.black.opacity(palette.isDark ? 0.25 : 0.05), radius: isHovered ? 8 : 3, y: 2)
-        .onHover { isHovered = $0 }
+        .onHover { hovering in
+            isHovered = hovering
+            handleHoverPreview(hovering)
+        }
+        .onChange(of: state.miniPlayerItem?.url) { activeURL in
+            if activeURL == item.url {
+                stopHoverPreview()
+            }
+        }
+        .onDisappear {
+            stopHoverPreview()
+        }
         .task(id: item.url) {
             if let cached = ThumbnailService.shared.cachedThumbnail(for: item.url, size: 360) {
                 thumbnail = cached
@@ -226,6 +259,39 @@ private struct ThumbnailCardView: View {
                 }
             }
         }
+    }
+
+    private func handleHoverPreview(_ hovering: Bool) {
+        guard item.isVideo && MediaTypeRegistry.nativeVideoExtensions.contains(item.fileExtension) else { return }
+        if !hovering {
+            stopHoverPreview()
+            return
+        }
+        guard state.miniPlayerItem?.url != item.url else { return }
+        hoverTask?.cancel()
+        let url = item.url
+        hoverTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 200_000_000)
+            guard !Task.isCancelled, isHovered, state.miniPlayerItem?.url != url else { return }
+            let p = AVPlayer(url: url)
+            p.isMuted = true
+            p.actionAtItemEnd = .none
+            hoverPlayer = p
+            p.play()
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 8_000_000_000)
+                guard !Task.isCancelled, hoverPlayer === p else { break }
+                await p.seek(to: .zero)
+                p.play()
+            }
+        }
+    }
+
+    private func stopHoverPreview() {
+        hoverTask?.cancel()
+        hoverTask = nil
+        hoverPlayer?.pause()
+        hoverPlayer = nil
     }
 }
 
