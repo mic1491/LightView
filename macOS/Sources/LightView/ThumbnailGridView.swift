@@ -1,5 +1,6 @@
 import SwiftUI
 import AppKit
+import AVFoundation
 
 struct ThumbnailGridView: View {
     @EnvironmentObject var state: AppState
@@ -121,7 +122,13 @@ private struct ThumbnailCardView: View {
                 RoundedRectangle(cornerRadius: 10)
                     .fill(palette.bgPill)
 
-                if let img = thumbnail {
+                if item.isVideo, state.miniPlayerItem?.url == item.url, let miniPlayer = state.miniPlayer {
+                    InlineVideoPlayerView(player: miniPlayer)
+                        .frame(width: cardSize - 16, height: cardSize - 38)
+                        .clipped()
+                        .cornerRadius(8)
+                        .allowsHitTesting(false)
+                } else if let img = thumbnail {
                     Image(nsImage: img)
                         .resizable()
                         .aspectRatio(contentMode: item.isDocument ? .fit : .fill)
@@ -175,7 +182,7 @@ private struct ThumbnailCardView: View {
                 }
                 .padding(6)
 
-                if item.isMedia && (isHovered || isMiniPlaying) {
+                if item.isMedia && (isHovered || (isMiniPlaying && item.isAudio)) {
                     Image(systemName: isMiniPlaying ? "pause.circle.fill" : "play.circle.fill")
                         .font(.system(size: 36))
                         .foregroundColor(.white)
@@ -219,5 +226,42 @@ private struct ThumbnailCardView: View {
                 }
             }
         }
+    }
+}
+
+private struct InlineVideoPlayerView: NSViewRepresentable {
+    let player: AVPlayer
+
+    func makeNSView(context: Context) -> PlayerLayerHostView {
+        let view = PlayerLayerHostView()
+        view.playerLayer.player = player
+        return view
+    }
+
+    func updateNSView(_ nsView: PlayerLayerHostView, context: Context) {
+        if nsView.playerLayer.player !== player {
+            nsView.playerLayer.player = player
+        }
+    }
+}
+
+private final class PlayerLayerHostView: NSView {
+    let playerLayer = AVPlayerLayer()
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        playerLayer.videoGravity = .resizeAspectFill
+        layer = playerLayer
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) { fatalError() }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        playerLayer.frame = bounds
+        CATransaction.commit()
     }
 }
