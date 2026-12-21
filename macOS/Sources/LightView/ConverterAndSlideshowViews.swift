@@ -3,14 +3,52 @@ import AppKit
 
 // MARK: - Universal Image Converter
 
+enum ResizePreset: String, CaseIterable, Identifiable {
+    case original = "原尺寸"
+    case p800 = "800"
+    case p1080 = "1080"
+    case p1280 = "1280"
+    case p1920 = "1920"
+    case p2560 = "2560"
+    case p3840 = "3840"
+    case custom = "自訂"
+
+    var id: String { rawValue }
+
+    var pixels: Int? {
+        switch self {
+        case .original, .custom: return nil
+        case .p800: return 800
+        case .p1080: return 1080
+        case .p1280: return 1280
+        case .p1920: return 1920
+        case .p2560: return 2560
+        case .p3840: return 3840
+        }
+    }
+
+    var hint: String {
+        switch self {
+        case .original: return "保持原始解析度不縮放"
+        case .p800: return "最長邊 800 px（Email / 輕量縮圖）"
+        case .p1080: return "最長邊 1080 px（IG / 社群貼文常用）"
+        case .p1280: return "最長邊 1280 px（HD 720p / 簡報網頁常用）"
+        case .p1920: return "最長邊 1920 px（Full HD 1080p）"
+        case .p2560: return "最長邊 2560 px（2K / QHD 高畫質）"
+        case .p3840: return "最長邊 3840 px（4K UHD）"
+        case .custom: return "手動輸入最長邊像素 (px)"
+        }
+    }
+}
+
 struct ConverterSheet: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) var dismiss
 
     @State private var format: ExportFormat = .jpg
     @State private var quality: Double = 0.9
-    @State private var enableResize: Bool = false
-    @State private var maxDimension: String = "1920"
+    @State private var resizePreset: ResizePreset = .original
+    @State private var customDimension: String = "1280"
     @State private var stripMetadata: Bool = false
     @State private var isRunning: Bool = false
     @State private var progress: Double = 0
@@ -18,6 +56,14 @@ struct ConverterSheet: View {
 
     private var targetURLs: [URL] {
         state.selectedImageURLs
+    }
+
+    private var resolvedMaxDimension: Int? {
+        switch resizePreset {
+        case .original: return nil
+        case .custom: return Int(customDimension.trimmingCharacters(in: .whitespaces))
+        default: return resizePreset.pixels
+        }
     }
 
     var body: some View {
@@ -55,10 +101,42 @@ struct ConverterSheet: View {
                 }
 
                 if format != .pdfMerged {
-                    Toggle("限制最長邊尺寸 (px)", isOn: $enableResize)
-                    if enableResize {
-                        TextField("例如 1920", text: $maxDimension)
-                            .frame(width: 120)
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("輸出尺寸（最長邊）")
+                            Spacer()
+                            Text(resizePreset.hint)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 68), spacing: 6)], spacing: 6) {
+                            ForEach(ResizePreset.allCases) { preset in
+                                let selected = (resizePreset == preset)
+                                Button {
+                                    resizePreset = preset
+                                } label: {
+                                    Text(preset.rawValue)
+                                        .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 5)
+                                        .foregroundColor(selected ? .white : .primary)
+                                        .background(selected ? ApplePalette.accentBlue : Color.secondary.opacity(0.14))
+                                        .cornerRadius(7)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+
+                        if resizePreset == .custom {
+                            HStack {
+                                Text("自訂像素：").font(.caption)
+                                TextField("例如 1280", text: $customDimension)
+                                    .frame(width: 110)
+                                Text("px").font(.caption).foregroundColor(.secondary)
+                            }
+                            .padding(.top, 2)
+                        }
                     }
                     Toggle("清除 EXIF / GPS 隱私資訊", isOn: $stripMetadata)
                 }
@@ -85,7 +163,7 @@ struct ConverterSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 520)
+        .frame(width: 560)
     }
 
     private func runConvert() {
@@ -126,7 +204,7 @@ struct ConverterSheet: View {
 
         let fmt = format
         let q = quality
-        let maxDim = enableResize ? Int(maxDimension) : nil
+        let maxDim = resolvedMaxDimension
         let strip = stripMetadata
         isRunning = true
         progress = 0
