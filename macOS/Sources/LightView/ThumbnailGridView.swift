@@ -11,106 +11,220 @@ struct ThumbnailGridView: View {
     }
 
     var body: some View {
-        ZStack {
-            palette.bgCanvas.ignoresSafeArea()
+        VStack(spacing: 0) {
+            filterBar
+            Divider().background(palette.borderSubtle)
 
-            if state.isLoadingFolder {
-                VStack(spacing: 12) {
-                    ProgressView()
-                    Text("正在掃描檔案…")
-                        .font(.subheadline)
-                        .foregroundColor(palette.textSecondary)
-                }
-            } else if state.filteredItems.isEmpty {
-                VStack(spacing: 14) {
-                    Image(systemName: "photo.on.rectangle.angled")
-                        .font(.system(size: 48))
-                        .foregroundColor(palette.textSecondary.opacity(0.6))
-                    Text("此資料夾沒有符合的檔案")
-                        .font(.headline)
-                        .foregroundColor(palette.textPrimary)
-                    Text("支援照片、HEIC/WebP/RAW、影片、音樂、PDF 與 Office 文件")
-                        .font(.caption)
-                        .foregroundColor(palette.textSecondary)
-                    Button("開啟其他資料夾…") {
-                        state.chooseFolderPanel()
+            ZStack {
+                palette.bgCanvas.ignoresSafeArea()
+
+                if state.isLoadingFolder {
+                    VStack(spacing: 12) {
+                        ProgressView()
+                        Text("正在掃描檔案…")
+                            .font(.subheadline)
+                            .foregroundColor(palette.textSecondary)
                     }
-                    .buttonStyle(.borderedProminent)
-                }
-                .padding()
-            } else {
-                ScrollView {
-                    LazyVGrid(columns: columns, spacing: 14) {
-                        ForEach(state.filteredItems) { item in
-                            ThumbnailCardView(
-                                item: item,
-                                cardSize: state.thumbnailSize,
-                                isSelected: state.selectedIDs.contains(item.url),
-                                isMiniPlaying: state.miniPlayerItem?.url == item.url && state.miniPlayerIsPlaying
-                            )
-                            .onTapGesture(count: 2) {
-                                state.openItem(item)
-                            }
-                            .onTapGesture(count: 1) {
-                                let mods = NSApp.currentEvent?.modifierFlags ?? []
-                                state.handleClick(on: item, modifiers: mods)
-                            }
-                            .contextMenu {
-                                Button("開啟檢視") { state.openItem(item) }
-                                if item.isMedia {
-                                    Button("直接播放 / 暫停") { state.startMiniPlayer(for: item) }
+                } else if state.filteredItems.isEmpty {
+                    VStack(spacing: 14) {
+                        Image(systemName: "photo.on.rectangle.angled")
+                            .font(.system(size: 48))
+                            .foregroundColor(palette.textSecondary.opacity(0.6))
+                        Text(state.filterKind == .all ? "此資料夾沒有符合的檔案" : "此資料夾沒有「\(state.filterKind.rawValue)」檔案")
+                            .font(.headline)
+                            .foregroundColor(palette.textPrimary)
+                        Text("支援照片、HEIC/WebP/RAW、影片、音樂、PDF 與 Office 文件")
+                            .font(.caption)
+                            .foregroundColor(palette.textSecondary)
+                        HStack(spacing: 10) {
+                            if state.filterKind != .all {
+                                Button("顯示全部檔案") {
+                                    state.filterKind = .all
                                 }
-                                if item.isPresentation {
-                                    if let appName = state.installedPresentationAppName {
-                                        Button(appName == "Microsoft PowerPoint" ? "用 PowerPoint 播放簡報" : "用 Keynote 播放簡報") {
-                                            state.playPresentationInNativeApp(item.url)
+                                .buttonStyle(.bordered)
+                            }
+                            Button("開啟其他資料夾…") {
+                                state.chooseFolderPanel()
+                            }
+                            .buttonStyle(.borderedProminent)
+                        }
+                    }
+                    .padding()
+                } else {
+                    ScrollView {
+                        LazyVGrid(columns: columns, spacing: 14) {
+                            ForEach(state.filteredItems) { item in
+                                ThumbnailCardView(
+                                    item: item,
+                                    cardSize: state.thumbnailSize,
+                                    isSelected: state.selectedIDs.contains(item.url),
+                                    isMiniPlaying: state.miniPlayerItem?.url == item.url && state.miniPlayerIsPlaying
+                                )
+                                .onTapGesture(count: 2) {
+                                    state.openItem(item)
+                                }
+                                .onTapGesture(count: 1) {
+                                    let mods = NSApp.currentEvent?.modifierFlags ?? []
+                                    state.handleClick(on: item, modifiers: mods)
+                                }
+                                .contextMenu {
+                                    Button("開啟檢視") { state.openItem(item) }
+                                    if item.isMedia {
+                                        Button("直接播放 / 暫停") { state.startMiniPlayer(for: item) }
+                                    }
+                                    if item.isPresentation {
+                                        if let appName = state.installedPresentationAppName {
+                                            Button(appName == "Microsoft PowerPoint" ? "用 PowerPoint 播放簡報" : "用 Keynote 播放簡報") {
+                                                state.playPresentationInNativeApp(item.url)
+                                            }
+                                        }
+                                        Button("全螢幕原版預覽…") { state.startPresentation(for: item) }
+                                    } else if item.isPDF {
+                                        Button("播放簡報…") { state.startPresentation(for: item) }
+                                    }
+                                    Divider()
+                                    if item.isImage {
+                                        Button("萬用轉檔中心…") {
+                                            state.selectedIDs.insert(item.url)
+                                            state.activeSheet = .converter
+                                        }
+                                        Button("智慧桌布工作室…") {
+                                            state.activeItem = item
+                                            state.activeSheet = .wallpaper
+                                        }
+                                        Button("標註 / 馬賽克 / 裁切…") {
+                                            state.activeItem = item
+                                            state.activeSheet = .annotate
                                         }
                                     }
-                                    Button("全螢幕原版預覽…") { state.startPresentation(for: item) }
-                                } else if item.isPDF {
-                                    Button("播放簡報…") { state.startPresentation(for: item) }
-                                }
-                                Divider()
-                                if item.isImage {
-                                    Button("萬用轉檔中心…") {
-                                        state.selectedIDs.insert(item.url)
-                                        state.activeSheet = .converter
-                                    }
-                                    Button("智慧桌布工作室…") {
+                                    Button("列印…") {
                                         state.activeItem = item
-                                        state.activeSheet = .wallpaper
+                                        state.activeSheet = .printStudio
                                     }
-                                    Button("標註 / 馬賽克 / 裁切…") {
-                                        state.activeItem = item
-                                        state.activeSheet = .annotate
+                                    Divider()
+                                    Button("複製檔案") {
+                                        state.selectedIDs = [item.url]
+                                        state.copySelectedFiles()
                                     }
-                                }
-                                Button("列印…") {
-                                    state.activeItem = item
-                                    state.activeSheet = .printStudio
-                                }
-                                Divider()
-                                Button("複製檔案") {
-                                    state.selectedIDs = [item.url]
-                                    state.copySelectedFiles()
-                                }
-                                Button("在 Finder 中顯示") {
-                                    state.revealInFinder([item.url])
-                                }
-                                Button("以系統預設程式開啟") {
-                                    state.openWithDefaultApp(item.url)
-                                }
-                                Divider()
-                                Button("移至垃圾桶", role: .destructive) {
-                                    state.selectedIDs = [item.url]
-                                    state.trashSelectedFiles()
+                                    Button("在 Finder 中顯示") {
+                                        state.revealInFinder([item.url])
+                                    }
+                                    Button("以系統預設程式開啟") {
+                                        state.openWithDefaultApp(item.url)
+                                    }
+                                    Divider()
+                                    Button("移至垃圾桶", role: .destructive) {
+                                        state.selectedIDs = [item.url]
+                                        state.trashSelectedFiles()
+                                    }
                                 }
                             }
                         }
+                        .padding(16)
                     }
-                    .padding(16)
                 }
             }
+        }
+    }
+
+    private var filterBar: some View {
+        let imageCount = state.filteredItems.filter(\.isImage).count
+        let selectedImageCount = state.selectedItems.filter(\.isImage).count
+
+        return HStack(spacing: 6) {
+            ForEach(FilterKind.allCases) { kind in
+                let isSelected = (state.filterKind == kind)
+                let count = countFor(kind)
+                Button {
+                    state.filterKind = kind
+                    state.selectedIDs.removeAll()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: symbolFor(kind))
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(kind.rawValue)
+                            .font(.system(size: 12, weight: isSelected ? .semibold : .medium))
+                        Text("\(count)")
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .padding(.horizontal, 5)
+                            .padding(.vertical, 1)
+                            .background(isSelected ? Color.white.opacity(0.24) : palette.borderSubtle.opacity(0.6))
+                            .cornerRadius(5)
+                    }
+                    .foregroundColor(isSelected ? .white : palette.textPrimary)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(isSelected ? ApplePalette.accentBlue : palette.bgPill)
+                    .cornerRadius(8)
+                }
+                .buttonStyle(.plain)
+            }
+
+            Spacer()
+
+            if !state.filteredItems.isEmpty {
+                Button {
+                    if state.selectedIDs.count == state.filteredItems.count {
+                        state.selectedIDs.removeAll()
+                    } else {
+                        state.selectAll()
+                    }
+                } label: {
+                    Text(state.selectedIDs.count == state.filteredItems.count ? "取消全選" : "全選 (\(state.filteredItems.count))")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundColor(palette.textPrimary)
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 5)
+                        .background(palette.bgPill)
+                        .cornerRadius(7)
+                }
+                .buttonStyle(.plain)
+            }
+
+            if imageCount > 0 {
+                Button {
+                    if selectedImageCount == 0 {
+                        state.selectedIDs = Set(state.filteredItems.filter(\.isImage).map(\.url))
+                    }
+                    state.activeSheet = .converter
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "arrow.triangle.2.circlepath")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(selectedImageCount > 0 ? "批次轉檔 / 改大小 (\(selectedImageCount) 張)" : "批次轉檔 / 改大小 (全部 \(imageCount) 張)")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(ApplePalette.accentGreen)
+                    .cornerRadius(7)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 7)
+        .background(palette.bgHeader)
+    }
+
+    private func countFor(_ kind: FilterKind) -> Int {
+        switch kind {
+        case .all: return state.allItems.count
+        case .image: return state.allItems.filter(\.isImage).count
+        case .video: return state.allItems.filter(\.isVideo).count
+        case .audio: return state.allItems.filter(\.isAudio).count
+        case .document: return state.allItems.filter(\.isDocument).count
+        }
+    }
+
+    private func symbolFor(_ kind: FilterKind) -> String {
+        switch kind {
+        case .all: return "square.grid.2x2"
+        case .image: return "photo"
+        case .video: return "film"
+        case .audio: return "music.note"
+        case .document: return "doc.text"
         }
     }
 }
