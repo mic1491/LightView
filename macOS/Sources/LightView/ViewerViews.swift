@@ -426,6 +426,15 @@ struct DocumentViewerView: View {
                     .font(.subheadline.bold())
                     .lineLimit(1)
                 Spacer()
+                if item.isSlideDocument {
+                    Button {
+                        state.startPresentation(for: item)
+                    } label: {
+                        Label("播放簡報", systemImage: "play.rectangle.fill")
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                }
                 Button {
                     state.activeSheet = .printStudio
                 } label: {

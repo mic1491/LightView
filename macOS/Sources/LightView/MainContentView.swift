@@ -44,6 +44,12 @@ struct MainContentView: View {
                     .transition(.opacity)
                     .zIndex(100)
             }
+
+            if let presItem = state.presentationItem {
+                PresentationView(item: presItem)
+                    .transition(.opacity)
+                    .zIndex(110)
+            }
         }
         .sheet(item: $state.activeSheet) { sheet in
             switch sheet {
@@ -76,7 +82,8 @@ struct MainContentView: View {
         .background(
             Group {
                 Button("") {
-                    if state.isSlideshowPresented { state.isSlideshowPresented = false }
+                    if state.presentationItem != nil { state.presentationItem = nil }
+                    else if state.isSlideshowPresented { state.isSlideshowPresented = false }
                     else if !state.isGridMode { state.returnToGrid() }
                 }.keyboardShortcut(.escape, modifiers: [])
 

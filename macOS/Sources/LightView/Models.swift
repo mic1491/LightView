@@ -91,6 +91,8 @@ struct MediaItem: Identifiable, Hashable {
     var isDocument: Bool { kind == .document }
     var isMedia: Bool { isVideo || isAudio }
     var isPDF: Bool { fileExtension == "pdf" }
+    var isPresentation: Bool { fileExtension == "pptx" || fileExtension == "ppt" }
+    var isSlideDocument: Bool { isPDF || isPresentation }
 
     var formattedSize: String {
         ByteCountFormatter.string(fromByteCount: fileSize, countStyle: .file)
@@ -210,6 +212,10 @@ enum MediaTypeRegistry {
 
     static let nativeVideoExtensions: Set<String> = [
         "mp4", "mov", "qt", "m4v", "3gp", "ts"
+    ]
+
+    static let nativeAudioExtensions: Set<String> = [
+        "mp3", "wav", "flac", "m4a", "aac", "aiff", "caf"
     ]
 
     static let audioExtensions: Set<String> = [

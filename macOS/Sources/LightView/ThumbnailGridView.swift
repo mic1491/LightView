@@ -60,6 +60,9 @@ struct ThumbnailGridView: View {
                                 if item.isMedia {
                                     Button("直接播放 / 暫停") { state.startMiniPlayer(for: item) }
                                 }
+                                if item.isSlideDocument {
+                                    Button("播放簡報…") { state.startPresentation(for: item) }
+                                }
                                 Divider()
                                 if item.isImage {
                                     Button("萬用轉檔中心…") {
@@ -116,6 +119,9 @@ private struct ThumbnailCardView: View {
     @State private var thumbnail: NSImage?
     @State private var isHovered: Bool = false
     @State private var hoverPlayer: AVPlayer?
+    @State private var hoverAudioPlaying: Bool = false
+    @State private var hoverSlideImage: NSImage?
+    @State private var hoverSlideLabel: String?
     @State private var hoverTask: Task<Void, Never>?
 
     var body: some View {
@@ -136,6 +142,13 @@ private struct ThumbnailCardView: View {
                         .clipped()
                         .cornerRadius(8)
                         .allowsHitTesting(false)
+                } else if let slideImg = hoverSlideImage {
+                    Image(nsImage: slideImg)
+                        .resizable()
+                        .aspectRatio(contentMode: .fit)
+                        .frame(width: cardSize - 16, height: cardSize - 38)
+                        .clipped()
+                        .cornerRadius(8)
                 } else if let img = thumbnail {
                     Image(nsImage: img)
                         .resizable()
@@ -175,9 +188,9 @@ private struct ThumbnailCardView: View {
                         }
                     }
                     Spacer()
-                    if hoverPlayer != nil || item.formattedDuration != nil {
+                    if hoverPlayer != nil || hoverAudioPlaying || hoverSlideLabel != nil || item.formattedDuration != nil {
                         HStack {
-                            if hoverPlayer != nil {
+                            if hoverPlayer != nil && item.isVideo {
                                 HStack(spacing: 3) {
                                     Image(systemName: "speaker.slash.fill")
                                     Text("預覽")
@@ -188,6 +201,25 @@ private struct ThumbnailCardView: View {
                                 .padding(.vertical, 2)
                                 .background(Color.black.opacity(0.65))
                                 .cornerRadius(4)
+                            } else if hoverAudioPlaying {
+                                HStack(spacing: 3) {
+                                    Image(systemName: "waveform")
+                                    Text("試聽中")
+                                }
+                                .font(.system(size: 9, weight: .semibold))
+                                .foregroundColor(.white)
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 2)
+                                .background(ApplePalette.accentGreen.opacity(0.9))
+                                .cornerRadius(4)
+                            } else if let label = hoverSlideLabel {
+                                Text(label)
+                                    .font(.system(size: 9, weight: .semibold))
+                                    .foregroundColor(.white)
+                                    .padding(.horizontal, 5)
+                                    .padding(.vertical, 2)
+                                    .background(ApplePalette.accentOrange.opacity(0.9))
+                                    .cornerRadius(4)
                             }
                             Spacer()
                             if let dur = item.formattedDuration {
@@ -204,7 +236,7 @@ private struct ThumbnailCardView: View {
                 }
                 .padding(6)
 
-                if item.isMedia && hoverPlayer == nil && (isHovered || (isMiniPlaying && item.isAudio)) {
+                if item.isMedia && hoverPlayer == nil && !hoverAudioPlaying && (isHovered || (isMiniPlaying && item.isAudio)) {
                     Image(systemName: isMiniPlaying ? "pause.circle.fill" : "play.circle.fill")
                         .font(.system(size: 36))
                         .foregroundColor(.white)
@@ -262,7 +294,6 @@ private struct ThumbnailCardView: View {
     }
 
     private func handleHoverPreview(_ hovering: Bool) {
-        guard item.isVideo && MediaTypeRegistry.nativeVideoExtensions.contains(item.fileExtension) else { return }
         if !hovering {
             stopHoverPreview()
             return
@@ -270,19 +301,62 @@ private struct ThumbnailCardView: View {
         guard state.miniPlayerItem?.url != item.url else { return }
         hoverTask?.cancel()
         let url = item.url
-        hoverTask = Task { @MainActor in
-            try? await Task.sleep(nanoseconds: 200_000_000)
-            guard !Task.isCancelled, isHovered, state.miniPlayerItem?.url != url else { return }
-            let p = AVPlayer(url: url)
-            p.isMuted = true
-            p.actionAtItemEnd = .none
-            hoverPlayer = p
-            p.play()
-            while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 8_000_000_000)
-                guard !Task.isCancelled, hoverPlayer === p else { break }
-                await p.seek(to: .zero)
+
+        // 1. Video hover preview (muted, loops 8s)
+        if item.isVideo && MediaTypeRegistry.nativeVideoExtensions.contains(item.fileExtension) {
+            hoverTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 200_000_000)
+                guard !Task.isCancelled, isHovered, state.miniPlayerItem?.url != url else { return }
+                let p = AVPlayer(url: url)
+                p.isMuted = true
+                p.actionAtItemEnd = .none
+                hoverPlayer = p
                 p.play()
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 8_000_000_000)
+                    guard !Task.isCancelled, hoverPlayer === p else { break }
+                    await p.seek(to: .zero)
+                    p.play()
+                }
+            }
+            return
+        }
+
+        // 2. Audio (MP3 / M4A / WAV / FLAC / AAC) hover preview (audible, loops 15s)
+        if item.isAudio && MediaTypeRegistry.nativeAudioExtensions.contains(item.fileExtension) {
+            hoverTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard !Task.isCancelled, isHovered, state.miniPlayerItem?.url != url else { return }
+                let p = AVPlayer(url: url)
+                p.isMuted = false
+                p.actionAtItemEnd = .none
+                hoverPlayer = p
+                hoverAudioPlaying = true
+                p.play()
+                while !Task.isCancelled {
+                    try? await Task.sleep(nanoseconds: 15_000_000_000)
+                    guard !Task.isCancelled, hoverPlayer === p else { break }
+                    await p.seek(to: .zero)
+                    p.play()
+                }
+            }
+            return
+        }
+
+        // 3. PDF / PPTX hover auto-flip slide preview
+        if item.isPDF || item.fileExtension == "pptx" {
+            hoverTask = Task { @MainActor in
+                try? await Task.sleep(nanoseconds: 250_000_000)
+                guard !Task.isCancelled, isHovered else { return }
+                let deck = await SlideDeckService.shared.loadSlides(for: url, maxPages: 6, targetWidth: 360)
+                guard !Task.isCancelled, isHovered, deck.pages.count > 1 else { return }
+                var idx = 0
+                while !Task.isCancelled && isHovered {
+                    hoverSlideImage = deck.pages[idx]
+                    hoverSlideLabel = "第 \(idx + 1)/\(deck.totalCount) 頁"
+                    try? await Task.sleep(nanoseconds: 1_400_000_000)
+                    idx = (idx + 1) % deck.pages.count
+                }
             }
         }
     }
@@ -292,6 +366,9 @@ private struct ThumbnailCardView: View {
         hoverTask = nil
         hoverPlayer?.pause()
         hoverPlayer = nil
+        hoverAudioPlaying = false
+        hoverSlideImage = nil
+        hoverSlideLabel = nil
     }
 }
 

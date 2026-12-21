@@ -33,6 +33,7 @@ final class AppState: ObservableObject {
     @Published var activeSheet: ActiveSheet?
     @Published var isSlideshowPresented: Bool = false
     @Published var slideshowShowClock: Bool = false
+    @Published var presentationItem: MediaItem?
     @Published var statusMessage: String = "就緒"
     @Published var statusIsError: Bool = false
 
@@ -386,13 +387,27 @@ final class AppState: ObservableObject {
     }
 
     func startSlideshow(showClock: Bool = false) {
+        // If a PDF / PPT / PPTX is active or selected, launch slide presentation mode!
+        if !showClock, let doc = (activeItem ?? primarySelectedItem), doc.isSlideDocument {
+            startPresentation(for: doc)
+            return
+        }
         guard filteredItems.contains(where: \.isImage) else {
-            setStatus("目前資料夾沒有可播放的照片", isError: true)
+            if let firstDoc = filteredItems.first(where: \.isSlideDocument) {
+                startPresentation(for: firstDoc)
+                return
+            }
+            setStatus("目前資料夾沒有可播放的照片或簡報", isError: true)
             return
         }
         stopMiniPlayer()
         slideshowShowClock = showClock
         isSlideshowPresented = true
+    }
+
+    func startPresentation(for item: MediaItem) {
+        stopMiniPlayer()
+        presentationItem = item
     }
 
     func updateDuration(for url: URL, seconds: Double) {
