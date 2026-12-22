@@ -71,6 +71,11 @@ struct ThumbnailGridView: View {
                                     Button("開啟檢視") { state.openItem(item) }
                                     if item.isMedia {
                                         Button("直接播放 / 暫停") { state.startMiniPlayer(for: item) }
+                                        Button("影片 / 音訊轉檔…") {
+                                            state.activeItem = item
+                                            state.selectedIDs.insert(item.url)
+                                            state.activeSheet = .converter
+                                        }
                                     }
                                     if item.isPresentation {
                                         if let appName = state.installedPresentationAppName {
@@ -130,6 +135,8 @@ struct ThumbnailGridView: View {
     private var filterBar: some View {
         let imageCount = state.filteredItems.filter(\.isImage).count
         let selectedImageCount = state.selectedItems.filter(\.isImage).count
+        let mediaCount = state.filteredItems.filter(\.isMedia).count
+        let selectedMediaCount = state.selectedItems.filter(\.isMedia).count
 
         return HStack(spacing: 6) {
             ForEach(FilterKind.allCases) { kind in
@@ -181,7 +188,7 @@ struct ThumbnailGridView: View {
                 .buttonStyle(.plain)
             }
 
-            if imageCount > 0 {
+            if imageCount > 0 && state.filterKind != .video && state.filterKind != .audio {
                 Button {
                     if selectedImageCount == 0 {
                         state.selectedIDs = Set(state.filteredItems.filter(\.isImage).map(\.url))
@@ -198,6 +205,26 @@ struct ThumbnailGridView: View {
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
                     .background(ApplePalette.accentGreen)
+                    .cornerRadius(7)
+                }
+                .buttonStyle(.plain)
+            } else if mediaCount > 0 && (state.filterKind == .video || state.filterKind == .audio || selectedMediaCount > 0) {
+                Button {
+                    if selectedMediaCount == 0 {
+                        state.selectedIDs = Set(state.filteredItems.filter(\.isMedia).map(\.url))
+                    }
+                    state.activeSheet = .converter
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "film")
+                            .font(.system(size: 11, weight: .semibold))
+                        Text(selectedMediaCount > 0 ? "批次影音轉檔 (\(selectedMediaCount) 個)" : "批次影音轉檔 (全部 \(mediaCount) 個)")
+                            .font(.system(size: 11, weight: .semibold))
+                    }
+                    .foregroundColor(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(ApplePalette.accentPink)
                     .cornerRadius(7)
                 }
                 .buttonStyle(.plain)

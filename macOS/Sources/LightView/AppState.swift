@@ -70,6 +70,20 @@ final class AppState: ObservableObject {
         return filteredItems.filter(\.isImage).map(\.url)
     }
 
+    var selectedMediaURLs: [URL] {
+        let sel = selectedItems.filter(\.isMedia).map(\.url)
+        if !sel.isEmpty { return sel }
+        if let act = activeItem, act.isMedia { return [act.url] }
+        return filteredItems.filter(\.isMedia).map(\.url)
+    }
+
+    var prefersVideoConverterTab: Bool {
+        if let act = activeItem, act.isMedia { return true }
+        if !selectedItems.isEmpty && selectedItems.allSatisfy(\.isMedia) { return true }
+        if filterKind == .video || filterKind == .audio { return true }
+        return false
+    }
+
     init() {
         isDarkMode = UserDefaults.standard.bool(forKey: "lv_dark_mode")
         setupFavorites()

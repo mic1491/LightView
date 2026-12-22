@@ -41,22 +41,39 @@ enum ResizePreset: String, CaseIterable, Identifiable {
     }
 }
 
+enum ConverterTab: String, CaseIterable, Identifiable {
+    case image = "圖片轉檔"
+    case video = "影片 / 音訊轉檔"
+
+    var id: String { rawValue }
+}
+
 struct ConverterSheet: View {
     @EnvironmentObject var state: AppState
     @Environment(\.dismiss) var dismiss
 
+    @State private var activeTab: ConverterTab = .image
+
+    // Image state
     @State private var format: ExportFormat = .jpg
     @State private var quality: Double = 0.9
     @State private var resizePreset: ResizePreset = .original
     @State private var customDimension: String = "1280"
     @State private var stripMetadata: Bool = false
+
+    // Video state
+    @State private var videoFormat: VideoExportFormat = .mp4H264
+    @State private var videoResolution: VideoResolutionPreset = .original
+    @State private var hasFFmpeg: Bool = MediaTranscodeService.shared.isFFmpegAvailable
+    @State private var isInstallingFFmpeg: Bool = false
+
+    // Shared progress
     @State private var isRunning: Bool = false
     @State private var progress: Double = 0
     @State private var logText: String = ""
 
-    private var targetURLs: [URL] {
-        state.selectedImageURLs
-    }
+    private var targetImageURLs: [URL] { state.selectedImageURLs }
+    private var targetMediaURLs: [URL] { state.selectedMediaURLs }
 
     private var resolvedMaxDimension: Int? {
         switch resizePreset {
@@ -69,11 +86,12 @@ struct ConverterSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack {
-                Label("萬用圖片轉檔中心", systemImage: "arrow.triangle.2.circlepath.circle.fill")
+                Label("萬用影音轉檔中心", systemImage: "arrow.triangle.2.circlepath.circle.fill")
                     .font(.title3.bold())
                     .foregroundColor(ApplePalette.accentBlue)
                 Spacer()
-                Text("共 \(targetURLs.count) 張圖片")
+                let countText = activeTab == .image ? "共 \(targetImageURLs.count) 張圖片" : "共 \(targetMediaURLs.count) 個影音檔"
+                Text(countText)
                     .font(.caption)
                     .padding(.horizontal, 8)
                     .padding(.vertical, 3)
@@ -81,6 +99,58 @@ struct ConverterSheet: View {
                     .cornerRadius(6)
             }
 
+            Picker("模式", selection: $activeTab) {
+                ForEach(ConverterTab.allCases) { tab in
+                    Text(tab.rawValue).tag(tab)
+                }
+            }
+            .pickerStyle(.segmented)
+
+            if activeTab == .image {
+                imageConverterSection
+            } else {
+                videoConverterSection
+            }
+
+            if isRunning || isInstallingFFmpeg {
+                if isInstallingFFmpeg {
+                    ProgressView()
+                        .controlSize(.small)
+                } else {
+                    ProgressView(value: progress)
+                }
+            }
+            if !logText.isEmpty {
+                Text(logText)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                    .lineLimit(3)
+            }
+
+            HStack {
+                Spacer()
+                Button("關閉") { dismiss() }
+                Button("選擇輸出位置並開始轉檔") {
+                    if activeTab == .image {
+                        runImageConvert()
+                    } else {
+                        runVideoConvert()
+                    }
+                }
+                .buttonStyle(.borderedProminent)
+                .disabled((activeTab == .image ? targetImageURLs.isEmpty : targetMediaURLs.isEmpty) || isRunning || isInstallingFFmpeg)
+            }
+        }
+        .padding(20)
+        .frame(width: 600)
+        .onAppear {
+            activeTab = state.prefersVideoConverterTab ? .video : .image
+            hasFFmpeg = MediaTranscodeService.shared.isFFmpegAvailable
+        }
+    }
+
+    private var imageConverterSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
             Text("支援讀取 WebP / AVIF / HEIC / RAW / PNG / TIFF 等格式，轉 JPG 自動補白底。")
                 .font(.caption)
                 .foregroundColor(.secondary)
@@ -142,32 +212,192 @@ struct ConverterSheet: View {
                 }
             }
             .formStyle(.grouped)
-
-            if isRunning {
-                ProgressView(value: progress)
-            }
-            if !logText.isEmpty {
-                Text(logText)
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-            }
-
-            HStack {
-                Spacer()
-                Button("關閉") { dismiss() }
-                Button("選擇輸出位置並開始轉檔") {
-                    runConvert()
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(targetURLs.isEmpty || isRunning)
-            }
         }
-        .padding(20)
-        .frame(width: 560)
     }
 
-    private func runConvert() {
-        let urls = targetURLs
+    private var videoConverterSection: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 10) {
+                if hasFFmpeg {
+                    Label("FFmpeg 全格式引擎已就緒（支援 MKV / AVI / WebM / GIF / MP3）", systemImage: "checkmark.seal.fill")
+                        .font(.caption.bold())
+                        .foregroundColor(ApplePalette.accentGreen)
+                } else {
+                    Label("目前使用 macOS 原生引擎（MP4 / MOV / M4A 免下載即可轉）", systemImage: "cpu")
+                        .font(.caption)
+                        .foregroundColor(.secondary)
+                }
+                Spacer()
+                if !hasFFmpeg {
+                    Button {
+                        installFFmpeg()
+                    } label: {
+                        Label(isInstallingFFmpeg ? "下載安裝中…" : "一鍵下載 FFmpeg 引擎", systemImage: "arrow.down.circle.fill")
+                            .font(.caption.bold())
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .controlSize(.small)
+                    .disabled(isInstallingFFmpeg || isRunning)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(Color.secondary.opacity(0.08))
+            .cornerRadius(8)
+
+            Form {
+                VStack(alignment: .leading, spacing: 8) {
+                    Text("輸出格式")
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 112), spacing: 6)], spacing: 6) {
+                        ForEach(VideoExportFormat.allCases) { vf in
+                            let selected = (videoFormat == vf)
+                            let locked = vf.requiresFFmpeg && !hasFFmpeg
+                            Button {
+                                videoFormat = vf
+                            } label: {
+                                HStack(spacing: 3) {
+                                    Text(vf.rawValue)
+                                    if locked {
+                                        Image(systemName: "arrow.down.circle")
+                                            .font(.caption2)
+                                    }
+                                }
+                                .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 6)
+                                .foregroundColor(selected ? .white : (locked ? .secondary : .primary))
+                                .background(selected ? ApplePalette.accentBlue : Color.secondary.opacity(0.14))
+                                .cornerRadius(7)
+                            }
+                            .buttonStyle(.plain)
+                        }
+                    }
+                    if videoFormat.requiresFFmpeg && !hasFFmpeg {
+                        Text("提示：\(videoFormat.rawValue) 需要 FFmpeg 引擎，請點上方「一鍵下載 FFmpeg 引擎」。")
+                            .font(.caption)
+                            .foregroundColor(ApplePalette.accentOrange)
+                    }
+                }
+
+                if !videoFormat.isAudioOnly {
+                    VStack(alignment: .leading, spacing: 8) {
+                        HStack {
+                            Text("影片解析度")
+                            Spacer()
+                            Text(videoResolution.hint)
+                                .font(.caption)
+                                .foregroundColor(.secondary)
+                        }
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: 84), spacing: 6)], spacing: 6) {
+                            ForEach(VideoResolutionPreset.allCases) { res in
+                                let selected = (videoResolution == res)
+                                Button {
+                                    videoResolution = res
+                                } label: {
+                                    Text(res.rawValue)
+                                        .font(.system(size: 12, weight: selected ? .semibold : .regular))
+                                        .frame(maxWidth: .infinity)
+                                        .padding(.vertical, 5)
+                                        .foregroundColor(selected ? .white : .primary)
+                                        .background(selected ? ApplePalette.accentBlue : Color.secondary.opacity(0.14))
+                                        .cornerRadius(7)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+        }
+    }
+
+    private func installFFmpeg() {
+        isInstallingFFmpeg = true
+        logText = "準備下載 FFmpeg 靜態解碼／轉檔引擎…"
+        Task {
+            do {
+                _ = try await MediaTranscodeService.shared.downloadAndInstallFFmpeg { status in
+                    Task { @MainActor in
+                        logText = status
+                    }
+                }
+                await MainActor.run {
+                    hasFFmpeg = MediaTranscodeService.shared.isFFmpegAvailable
+                    isInstallingFFmpeg = false
+                    logText = "✅ FFmpeg 引擎已安裝完成！現在支援所有影音格式轉檔。"
+                    state.setStatus(logText)
+                }
+            } catch {
+                await MainActor.run {
+                    isInstallingFFmpeg = false
+                    logText = "❌ FFmpeg 安裝失敗：\(error.localizedDescription)"
+                }
+            }
+        }
+    }
+
+    private func runVideoConvert() {
+        let urls = targetMediaURLs
+        guard !urls.isEmpty else { return }
+
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.canCreateDirectories = true
+        panel.prompt = "輸出到此資料夾"
+        guard panel.runModal() == .OK, let outDir = panel.url else { return }
+
+        let fmt = videoFormat
+        let res = videoResolution
+        isRunning = true
+        progress = 0
+        logText = "正在轉檔中，請稍候…"
+
+        Task {
+            var ok = 0
+            var fail = 0
+            var lastErr = ""
+            for (idx, u) in urls.enumerated() {
+                let base = u.deletingPathExtension().lastPathComponent
+                let suffix = res == .original ? "" : "_\(res.rawValue)"
+                let dest = outDir.appendingPathComponent("\(base)\(suffix).\(fmt.ext)")
+                await MainActor.run {
+                    logText = "正在轉檔 (\(idx + 1)/\(urls.count))：\(u.lastPathComponent)…"
+                }
+                do {
+                    try await MediaTranscodeService.shared.transcode(
+                        sourceURL: u,
+                        destinationURL: dest,
+                        format: fmt,
+                        resolution: res
+                    )
+                    ok += 1
+                } catch {
+                    fail += 1
+                    lastErr = error.localizedDescription
+                }
+                let p = Double(idx + 1) / Double(urls.count)
+                await MainActor.run { progress = p }
+            }
+            let finalOK = ok
+            let finalFail = fail
+            let errMsg = lastErr
+            await MainActor.run {
+                isRunning = false
+                if finalFail > 0 {
+                    logText = "⚠️ 完成：成功 \(finalOK) 個，失敗 \(finalFail) 個（\(errMsg)）"
+                } else {
+                    logText = "✅ 影片轉檔完成！共輸出 \(finalOK) 個檔案"
+                }
+                state.setStatus(logText, isError: finalFail > 0 && finalOK == 0)
+                state.reloadCurrentFolder()
+            }
+        }
+    }
+
+    private func runImageConvert() {
+        let urls = targetImageURLs
         guard !urls.isEmpty else { return }
 
         if format == .pdfMerged {

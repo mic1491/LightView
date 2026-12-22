@@ -354,10 +354,18 @@ struct MediaPlayerView: View {
                         .foregroundColor(palette.textSecondary)
                     Text("macOS 原生播放器可能不支援 .\(item.fileExtension.uppercased())")
                         .font(.headline)
-                    Button("以系統預設 / 外部播放器開啟 (例如 IINA / VLC)") {
-                        state.openWithDefaultApp(item.url)
+                    HStack(spacing: 10) {
+                        Button("轉成 MP4 (使用 FFmpeg)") {
+                            state.activeItem = item
+                            state.selectedIDs = [item.url]
+                            state.activeSheet = .converter
+                        }
+                        .buttonStyle(.borderedProminent)
+                        Button("以系統預設 / 外部播放器開啟") {
+                            state.openWithDefaultApp(item.url)
+                        }
+                        .buttonStyle(.bordered)
                     }
-                    .buttonStyle(.borderedProminent)
                 }
             }
 
