@@ -59,7 +59,6 @@ namespace LightView
         public static readonly Color AccentBlueHover = Color.FromArgb(0, 106, 224);
         public static readonly Color AccentGreen = Color.FromArgb(40, 199, 111);    // #28C76F Fresh Mint Green
         public static readonly Color AccentGreenHover = Color.FromArgb(32, 178, 98);
-        public static readonly Color AccentTeal = Color.FromArgb(48, 176, 199);     // #30B0C7 Fresh Sky Teal
         public static readonly Color AccentOrange = Color.FromArgb(255, 149, 0);    // #FF9500 Apple Warm Orange
         public static readonly Color AccentPink = Color.FromArgb(255, 55, 95);      // #FF375F Apple Coral Pink
 

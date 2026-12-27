@@ -226,9 +226,6 @@ enum MediaTypeRegistry {
         "pdf", "doc", "docx", "xls", "xlsx", "csv", "ppt", "pptx"
     ]
 
-    static let supportedExtensions: Set<String> =
-        imageExtensions.union(videoExtensions).union(audioExtensions).union(documentExtensions)
-
     static func kind(for url: URL) -> MediaItemKind? {
         let ext = url.pathExtension.lowercased()
         if imageExtensions.contains(ext) { return .image }
@@ -236,10 +233,6 @@ enum MediaTypeRegistry {
         if audioExtensions.contains(ext) { return .audio }
         if documentExtensions.contains(ext) { return .document }
         return nil
-    }
-
-    static func isSupported(_ url: URL) -> Bool {
-        kind(for: url) != nil
     }
 }
 

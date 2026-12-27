@@ -19,10 +19,6 @@ final class ThumbnailService: @unchecked Sendable {
         cache.totalCostLimit = 256 * 1024 * 1024
     }
 
-    func clearCache() {
-        cache.removeAllObjects()
-    }
-
     func cachedThumbnail(for url: URL, size: Int) -> NSImage? {
         let key = "\(url.path)#\(size)" as NSString
         return cache.object(forKey: key)

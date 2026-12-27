@@ -46,11 +46,6 @@ final class AppState: ObservableObject {
 
     var palette: ApplePalette { ApplePalette(isDark: isDarkMode) }
 
-    var currentAdjustment: PhotoAdjustment {
-        guard let item = activeItem ?? primarySelectedItem else { return PhotoAdjustment() }
-        return adjustments[item.url] ?? PhotoAdjustment()
-    }
-
     var primarySelectedItem: MediaItem? {
         if let active = activeItem { return active }
         if let first = selectedIDs.first {
