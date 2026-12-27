@@ -1,0 +1,49 @@
+name: Build
+
+# 只編譯和自我測試，不會發布。正式發布在 release.yml。
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore: ["**.md", "versions/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 同一個 PR 有新的推送時，取消還在跑的舊編譯，節省額度
+concurrency:
+  group: pr-build-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: 刪掉已提交的 exe，確認真的有編譯出新的
+        shell: cmd
+        run: del LightView.exe
+      - name: 編譯 Windows 版
+        shell: cmd
+        run: call build.bat
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LightView-Windows
+          path: LightView.exe
+          if-no-files-found: error
+          retention-days: 7
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: 編譯 macOS 版並執行自我測試
+        run: bash macOS/build_mac.sh -O
+      - uses: actions/upload-artifact@v4
+        with:
+          name: LightView-macOS
+          path: macOS/dist/LightView-macOS-Universal.dmg
+          if-no-files-found: error
+          retention-days: 7
