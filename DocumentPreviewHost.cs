@@ -18,8 +18,6 @@ namespace LightView
     // Renders REAL scrollable multi-page PDF, Word (.doc/.docx), Excel (.xls/.xlsx/.csv), and PowerPoint (.ppt/.pptx) content right inside LightView!
     public class DocumentPreviewHost : Panel
     {
-        private static readonly Guid PreviewHandlerIid = new Guid("8895b1c6-b41f-4c1c-a562-0d564250836f");
-
         private Panel _headerBar;
         private Label _lblBadge;
         private Label _lblFileName;

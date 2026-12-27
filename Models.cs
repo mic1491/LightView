@@ -202,13 +202,6 @@ namespace LightView
             ".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".ppt", ".pptx"
         };
 
-        public static bool IsHeicFile(string path)
-        {
-            if (string.IsNullOrEmpty(path)) return false;
-            string ext = Path.GetExtension(path).ToLowerInvariant();
-            return ext == ".heic" || ext == ".heif" || ext == ".hif";
-        }
-
         public static MediaItemKind GetMediaKind(string path)
         {
             if (string.IsNullOrEmpty(path)) return MediaItemKind.Image;

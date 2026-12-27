@@ -40,11 +40,9 @@ namespace LightView
         public event EventHandler MediaDoubleClicked;
 
         public bool IsPlaying { get { return _isPlaying; } }
-        public bool IsMuted { get { return _isMuted; } }
         public double Volume { get { return _volume; } }
         public double SpeedRatio { get { return _speedRatio; } }
         public bool LoopSingle { get { return _loopSingle; } set { _loopSingle = value; } }
-        public int RotationDegrees { get { return _rotationDegrees; } }
 
         public TimeSpan Position
         {
@@ -72,16 +70,6 @@ namespace LightView
                 catch { }
                 return TimeSpan.Zero;
             }
-        }
-
-        public int VideoWidth
-        {
-            get { try { return _mediaElement != null ? _mediaElement.NaturalVideoWidth : 0; } catch { return 0; } }
-        }
-
-        public int VideoHeight
-        {
-            get { try { return _mediaElement != null ? _mediaElement.NaturalVideoHeight : 0; } catch { return 0; } }
         }
 
         public NativeMediaPlayerHost()
